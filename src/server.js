@@ -44,8 +44,11 @@ app.get('/api/health', (_req, res) => {
  */
 app.post('/api/chat', async (req, res) => {
   const { message, history = [], lang = 'auto' } = req.body || {};
-  if (!message || typeof message !== 'string') {
+  if (!message || typeof message !== 'string' || !message.trim()) {
     return res.status(400).json({ error: 'message is required' });
+  }
+  if (message.length > 2000) {
+    return res.status(400).json({ error: 'message must be 2000 characters or fewer' });
   }
 
   const apiKey = getApiKey();

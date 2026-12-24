@@ -779,6 +779,10 @@
 
       ws.onclose = () => {
         if (liveWs === ws) liveWs = null;
+        if (isListening) {
+          stopLiveMic();
+          setStatus('कनेक्शन टूट गया। दोबारा बोलने के लिए माइक दबाएं • Connection lost. Tap mic to reconnect.');
+        }
       };
     });
   }
@@ -814,6 +818,14 @@
       micBtn.classList.add('listening');
       setStatus('सुन रहा हूँ... बोलिए (रोकने के लिए फिर दबाएं)');
     } catch (err) {
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        setStatus('माइक्रोफ़ोन की अनुमति नहीं मिली। कृपया ब्राउज़र में Mic allow करें • Microphone permission denied.');
+        return;
+      }
+      if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
+        setStatus('कोई माइक्रोफ़ोन नहीं मिला • No microphone found.');
+        return;
+      }
       console.warn('[KavachAI] Live mic failed, switching to Web Speech fallback:', err?.message);
       useLiveMode = false;
       updateEngineBadge();
