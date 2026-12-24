@@ -1,0 +1,19 @@
+{
+  "name": "kavachai-voice-assistant",
+  "version": "1.0.0",
+  "description": "Multilingual (Hindi, Hinglish, English) embeddable AI voice assistant for kavachai.in using Gemini Live API with Web Speech API fallback",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node test/verify.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "ws": "^8.18.1"
+  }
+}
