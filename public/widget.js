@@ -527,10 +527,10 @@
 
   function updateEngineBadge() {
     if (liveApiAvailable && useLiveMode) {
-      engineBadge.textContent = 'Gemini Live HD';
+      engineBadge.textContent = 'HD Voice';
       engineBadge.classList.remove('fallback');
     } else {
-      engineBadge.textContent = 'Web Speech Mode';
+      engineBadge.textContent = 'Standard Voice';
       engineBadge.classList.add('fallback');
     }
   }
@@ -574,13 +574,13 @@
 
   engineBadge.addEventListener('click', () => {
     if (!liveApiAvailable) {
-      setStatus('Gemini Live requires GEMINI_API_KEY on server. Using Web Speech.');
+      setStatus('HD Voice is currently unavailable. Using Standard Voice.');
       return;
     }
     stopListening();
     useLiveMode = !useLiveMode;
     updateEngineBadge();
-    setStatus(useLiveMode ? 'Switched to Gemini Live HD Voice' : 'Switched to Web Speech Mode');
+    setStatus(useLiveMode ? 'Switched to HD Voice' : 'Switched to Standard Voice');
   });
 
   function togglePanel(forceOpen) {
@@ -789,7 +789,7 @@
 
   async function startLiveMic() {
     try {
-      setStatus('Connecting Gemini Live...');
+      setStatus('Connecting HD Voice...');
       await ensureLiveConnection();
 
       captureStream = await navigator.mediaDevices.getUserMedia({
@@ -978,7 +978,7 @@
 
     if (useLiveMode && liveApiAvailable) {
       try {
-        setStatus('Connecting Gemini Live...');
+        setStatus('Connecting HD Voice...');
         const ws = await ensureLiveConnection();
         currentUserBubble = null;
         currentAssistantBubble = null;

@@ -7,20 +7,19 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #070b14;
-      --card: #0f172a;
-      --border: rgba(148, 163, 184, 0.16);
+      --bg: #07111F;
+      --card: #0D1B2E;
+      --border: rgba(0, 212, 255, 0.2);
       --text: #f8fafc;
       --muted: #94a3b8;
-      --blue: #3b82f6;
-      --green: #10b981;
+      --cyan: #00D4FF;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.18), transparent 45%),
-                  radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.12), transparent 40%),
+      background: radial-gradient(circle at top right, rgba(0, 212, 255, 0.14), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(37, 99, 235, 0.16), transparent 40%),
                   var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -36,9 +35,9 @@
       gap: 8px;
       padding: 6px 12px;
       border-radius: 999px;
-      background: rgba(16, 185, 129, 0.14);
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #34d399;
+      background: rgba(0, 212, 255, 0.12);
+      border: 1px solid rgba(0, 212, 255, 0.35);
+      color: var(--cyan);
       font-size: 12.5px;
       font-weight: 600;
     }
@@ -76,7 +75,7 @@
       line-height: 1.55;
     }
     pre {
-      background: #020617;
+      background: #040b16;
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 16px;
@@ -88,8 +87,8 @@
       margin-top: 24px;
       padding: 16px 20px;
       border-radius: 14px;
-      background: rgba(59, 130, 246, 0.12);
-      border: 1px solid rgba(59, 130, 246, 0.3);
+      background: rgba(0, 212, 255, 0.1);
+      border: 1px solid rgba(0, 212, 255, 0.28);
       font-size: 14.5px;
       line-height: 1.55;
     }
@@ -97,8 +96,8 @@
 </head>
 <body>
   <div class="container">
-    <span class="badge">KavachAI • AI Video Intelligence (kavachai.in)</span>
-    <h1>Multilingual Voice Assistant for KavachAI</h1>
+    <span class="badge">KavachAI • Voice Assistant Preview</span>
+    <h1>KavachAI Voice Assistant</h1>
     <p class="lead">
       Built for visitors who prefer speaking instead of typing on a keyboard. Ask anything about
       KavachAI in <strong>Hindi (हिंदी)</strong>, <strong>Hinglish</strong>, or <strong>English</strong>
@@ -107,16 +106,16 @@
 
     <div class="grid">
       <div class="card">
-        <h3>1. Gemini Live HD + Web Speech</h3>
-        <p>Uses Gemini Live API (<code>gemini-3.8-live</code>) for natural low-latency voice-to-voice replies, with automatic fallback to browser Web Speech API + <code>gemini-3-flash-preview</code>.</p>
+        <h3>1. Natural Human-Like Voice</h3>
+        <p>Understands spoken questions in Hindi, Hinglish, and English and replies in a warm, natural human voice in the visitor's own language.</p>
       </div>
       <div class="card">
         <h3>2. Zero-Keyboard Friendly</h3>
-        <p>Large tap-to-speak mic button, spoken responses, and one-tap sample questions in Hindi &amp; Hinglish so anyone can get answers effortlessly.</p>
+        <p>Large tap-to-speak microphone button, spoken answers, one-tap sample questions, and instant Demo, WhatsApp, and Call shortcuts.</p>
       </div>
       <div class="card">
-        <h3>3. Drop-In Embed for kavachai.in</h3>
-        <p>Encapsulated in Shadow DOM so it never clashes with existing website styles. Add one <code>&lt;script&gt;</code> tag to any page.</p>
+        <h3>3. Drop-In Ready for kavachai.in</h3>
+        <p>Cleanly isolated floating widget that embeds onto any page with a single script tag without affecting existing design or layout.</p>
       </div>
     </div>
 
@@ -124,7 +123,7 @@
     <p style="color: var(--muted); font-size: 14px;">
       Add this single line before the closing <code>&lt;/body&gt;</code> tag of <strong>kavachai.in</strong>:
     </p>
-    <pre><code>&lt;script src="https://YOUR-DEPLOYED-DOMAIN/widget.js" data-lang="auto" defer&gt;&lt;/script&gt;</code></pre>
+    <pre><code>&lt;script src="https://kavachai-voice-assistant.onrender.com/widget.js" data-lang="auto" defer&gt;&lt;/script&gt;</code></pre>
 
     <div class="cta-note">
       <strong>Try it right now:</strong> Click the <strong>"बोलकर पूछें • Ask by Voice"</strong> button at the bottom-right corner of this page and ask:<br />

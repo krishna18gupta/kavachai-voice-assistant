@@ -15,6 +15,7 @@ const publicDir = path.join(__dirname, '..', 'public');
 const PORT = Number(process.env.PORT || 3000);
 const LIVE_MODEL = process.env.LIVE_MODEL || 'gemini-3.8-live';
 const CHAT_MODEL = process.env.CHAT_MODEL || 'gemini-3-flash-preview';
+const VOICE_NAME = process.env.VOICE_NAME || 'Aoede';
 
 function getApiKey() {
   const key = (process.env.GEMINI_API_KEY || '').trim();
@@ -126,6 +127,11 @@ wss.on('connection', async (clientWs, req) => {
       model: LIVE_MODEL,
       config: {
         responseModalities: ['audio'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: VOICE_NAME },
+          },
+        },
         systemInstruction: {
           parts: [{ text: buildSystemInstruction(lang) }],
         },
