@@ -7,6 +7,15 @@ import cors from 'cors';
 import { WebSocketServer } from 'ws';
 import { GoogleGenAI } from '@google/genai';
 import { buildSystemInstruction, getOfflineFallbackReply, KAVACHAI_FAQ_SECTIONS } from './kavachKnowledge.js';
+import {
+  appendUserMessage,
+  createOtpChallenge,
+  createUserConversation,
+  deleteUserConversation,
+  getUserConversations,
+  verifyOtpChallenge,
+  verifySessionToken,
+} from './authStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -89,7 +98,39 @@ function createRateLimiter(limit, windowMs) {
 
 const checkChatRate = createRateLimiter(CHAT_RATE_LIMIT, RATE_WINDOW_MS);
 const checkWsRate = createRateLimiter(WS_RATE_LIMIT, RATE_WINDOW_MS);
+const checkOtpRate = createRateLimiter(6, RATE_WINDOW_MS);
 let activeLiveSessions = 0;
+
+const SESSION_COOKIE = 'kavachai_session';
+
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return out;
+}
+
+function getAuthenticatedUser(req) {
+  const cookies = parseCookies(req);
+  const bearer = (req.headers.authorization || '').startsWith('Bearer ')
+    ? req.headers.authorization.slice(7).trim()
+    : null;
+  return verifySessionToken(cookies[SESSION_COOKIE] || bearer);
+}
+
+function requireAuth(req, res, next) {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required. Please sign in with your phone number.' });
+  }
+  req.user = user;
+  return next();
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -129,6 +170,86 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/knowledge', (_req, res) => {
   res.json({ sections: KAVACHAI_FAQ_SECTIONS });
+});
+
+// ---------------- Phone + OTP Auth Endpoints ----------------
+app.post('/api/auth/request-otp', (req, res) => {
+  const rate = checkOtpRate(getClientIp(req));
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', '60');
+    return res.status(429).json({ error: 'Too many OTP requests. Please wait a minute.' });
+  }
+  const { phone } = req.body || {};
+  const result = createOtpChallenge(phone);
+  if (result.error) {
+    return res.status(400).json({ error: result.error });
+  }
+  logEvent('info', 'auth', { event: 'otp-requested' });
+  return res.json({
+    ok: true,
+    phone: result.phone,
+    demoMode: true,
+    demoOtp: result.demoOtp,
+    expiresInSeconds: result.expiresInSeconds,
+  });
+});
+
+app.post('/api/auth/verify-otp', (req, res) => {
+  const { phone, otp, name } = req.body || {};
+  const result = verifyOtpChallenge(phone, otp, name);
+  if (result.error) {
+    return res.status(400).json({ error: result.error });
+  }
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const cookieParts = [
+    `${SESSION_COOKIE}=${encodeURIComponent(result.token)}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    'Max-Age=604800',
+  ];
+  if (isHttps) cookieParts.push('Secure');
+  res.setHeader('Set-Cookie', cookieParts.join('; '));
+  logEvent('info', 'auth', { event: 'otp-verified' });
+  return res.json({ ok: true, user: result.user });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ authenticated: false });
+  return res.json({ authenticated: true, user });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+  return res.json({ ok: true });
+});
+
+// ---------------- Separate Per-User Chat History Endpoints ----------------
+app.get('/api/conversations', requireAuth, (req, res) => {
+  return res.json({ conversations: getUserConversations(req.user.phone) });
+});
+
+app.post('/api/conversations', requireAuth, (req, res) => {
+  const { lang = 'auto', title } = req.body || {};
+  const conv = createUserConversation(req.user.phone, normalizeLang(lang), title);
+  return res.status(201).json({ conversation: conv });
+});
+
+app.post('/api/conversations/:id/messages', requireAuth, (req, res) => {
+  const { role, text, lang = 'auto' } = req.body || {};
+  if (!text || typeof text !== 'string' || !text.trim()) {
+    return res.status(400).json({ error: 'text is required' });
+  }
+  const conv = appendUserMessage(req.user.phone, req.params.id, role, text, normalizeLang(lang));
+  if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+  return res.json({ conversation: conv });
+});
+
+app.delete('/api/conversations/:id', requireAuth, (req, res) => {
+  const deleted = deleteUserConversation(req.user.phone, req.params.id);
+  if (!deleted) return res.status(404).json({ error: 'Conversation not found' });
+  return res.json({ ok: true });
 });
 
 app.post('/api/chat', async (req, res) => {

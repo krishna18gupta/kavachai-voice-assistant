@@ -145,9 +145,82 @@ async function run() {
   // 7. Verify server still healthy after invalid WebSocket frame
   const postWsHealth = await fetch(`${BASE}/api/health`);
   assert.equal(postWsHealth.status, 200);
-  console.log('PASS [7/7] Server healthy after WebSocket session cleanup');
+  console.log('PASS [7/8] Server healthy after WebSocket session cleanup');
 
-  console.log('\nALL 7 VERIFICATION SUITES PASSED!');
+  // 8. Phone + OTP Auth & Strict Per-User Isolated Chat History
+  const unauthRes = await fetch(`${BASE}/api/conversations`);
+  assert.equal(unauthRes.status, 401, 'Unauthenticated /api/conversations must return 401');
+
+  // User A requests & verifies OTP
+  const phoneA = '9876543210';
+  const otpReqA = await (await fetch(`${BASE}/api/auth/request-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phoneA }),
+  })).json();
+  assert.equal(otpReqA.ok, true);
+  assert.match(otpReqA.demoOtp, /^\d{6}$/);
+
+  const badVerify = await fetch(`${BASE}/api/auth/verify-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phoneA, otp: '000000' }),
+  });
+  assert.equal(badVerify.status, 400, 'Wrong OTP must return 400');
+
+  const verifyA = await fetch(`${BASE}/api/auth/verify-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phoneA, otp: otpReqA.demoOtp, name: 'Abhishek' }),
+  });
+  assert.equal(verifyA.status, 200);
+  const cookieA = verifyA.headers.get('set-cookie').split(';')[0];
+
+  const createdA = await (await fetch(`${BASE}/api/conversations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ lang: 'auto' }),
+  })).json();
+  const convIdA = createdA.conversation.id;
+
+  await fetch(`${BASE}/api/conversations/${convIdA}/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ role: 'user', text: 'Private User A message' }),
+  });
+
+  // User B logs in with a different phone number and must NOT see User A's chat
+  const phoneB = '9123456789';
+  const otpReqB = await (await fetch(`${BASE}/api/auth/request-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phoneB }),
+  })).json();
+  const verifyB = await fetch(`${BASE}/api/auth/verify-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phoneB, otp: otpReqB.demoOtp, name: 'User B' }),
+  });
+  const cookieB = verifyB.headers.get('set-cookie').split(';')[0];
+
+  const listB = await (await fetch(`${BASE}/api/conversations`, {
+    headers: { Cookie: cookieB },
+  })).json();
+  assert.equal(
+    listB.conversations.some((c) => c.id === convIdA),
+    false,
+    'User B must NOT see User A conversations'
+  );
+
+  // Clean up User A test conversation
+  const delA = await fetch(`${BASE}/api/conversations/${convIdA}`, {
+    method: 'DELETE',
+    headers: { Cookie: cookieA },
+  });
+  assert.equal(delA.status, 200);
+  console.log('PASS [8/8] Phone + OTP auth & strict per-user chat isolation verified');
+
+  console.log('\nALL 8 VERIFICATION SUITES PASSED!');
 }
 
 run().catch((err) => {

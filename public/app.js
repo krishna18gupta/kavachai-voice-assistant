@@ -1,32 +1,22 @@
 (() => {
-  const STORAGE_CONV_KEY = 'kavachai_conversations_v1';
-  const STORAGE_SET_KEY = 'kavachai_settings_v1';
-
-  const QUICK_QUESTIONS = [
+  const SETTINGS_KEY = 'kavachai_settings_v2';
+  const STARTER_CHIPS = [
     'KavachAI क्या करता है?',
-    'यह काम कैसे करता है?',
-    'क्या पुराने CCTV पर चलेगा?',
-    'Demo और Pricing कैसे मिलेगा?',
+    'Can I connect with my existing DVR?',
+    'Mujhe ghar ke liye CCTV chahiye',
+    'Demo aur pricing ke baare mein batao',
   ];
 
-  const VIEW_TITLES = {
-    overview: 'Overview',
-    voice: 'Voice Assistant',
-    conversations: 'Conversations',
-    knowledge: 'Knowledge & FAQs',
-    settings: 'Voice & Settings',
-  };
-
   // ---------------- State ----------------
-  let settings = loadSettings();
-  let conversations = loadConversations();
+  let currentUser = null;
+  let pendingPhone = '';
+  let conversations = [];
   let activeConvId = null;
-  let activeView = 'overview';
   let liveApiReady = false;
   let isMuted = false;
   let isListening = false;
   let faqSections = [];
-  let selectedConvId = null;
+  let settings = loadSettings();
 
   // Live audio state
   let liveWs = null;
@@ -45,154 +35,359 @@
   let recognition = null;
 
   // ---------------- DOM Refs ----------------
+  const authScreen = document.getElementById('auth-screen');
+  const appScreen = document.getElementById('app-screen');
+  const authError = document.getElementById('auth-error');
+  const phoneForm = document.getElementById('phone-form');
+  const otpForm = document.getElementById('otp-form');
+  const authName = document.getElementById('auth-name');
+  const authPhone = document.getElementById('auth-phone');
+  const authOtp = document.getElementById('auth-otp');
+  const otpPhoneLabel = document.getElementById('otp-phone-label');
+  const demoOtpCode = document.getElementById('demo-otp-code');
+  const fillOtpBtn = document.getElementById('fill-otp-btn');
+  const changePhoneBtn = document.getElementById('change-phone-btn');
+
   const sidebar = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebar-backdrop');
-  const menuBtn = document.getElementById('menu-btn');
-  const topbarTitle = document.getElementById('topbar-title');
-  const navItems = Array.from(document.querySelectorAll('.nav-item'));
-  const views = Array.from(document.querySelectorAll('.view'));
+  const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
+  const newChatBtn = document.getElementById('new-chat-btn');
+  const historySearch = document.getElementById('history-search');
+  const historyList = document.getElementById('history-list');
+  const userNameLabel = document.getElementById('user-name-label');
+  const userPhoneLabel = document.getElementById('user-phone-label');
+  const logoutBtn = document.getElementById('logout-btn');
 
-  const sidebarDot = document.getElementById('sidebar-dot');
-  const sidebarStatusTitle = document.getElementById('sidebar-status-title');
-  const sidebarStatusSub = document.getElementById('sidebar-status-sub');
-  const topbarDot = document.getElementById('topbar-dot');
-  const topbarModeLabel = document.getElementById('topbar-mode-label');
-
-  // Overview refs
-  const statAvailability = document.getElementById('stat-availability');
-  const statAvailabilityMeta = document.getElementById('stat-availability-meta');
-  const statConvCount = document.getElementById('stat-conv-count');
-  const statMsgCount = document.getElementById('stat-msg-count');
-  const statVoiceProfile = document.getElementById('stat-voice-profile');
-  const statLangProfile = document.getElementById('stat-lang-profile');
-  const overviewLangUsage = document.getElementById('overview-lang-usage');
-  const overviewRecent = document.getElementById('overview-recent-activity');
-
-  // Voice workspace refs
+  const modePillText = document.getElementById('mode-pill-text');
   const langButtons = Array.from(document.querySelectorAll('.seg-btn'));
+  const muteBtn = document.getElementById('mute-btn');
+  const welcomeCenter = document.getElementById('welcome-center');
+  const starterChips = document.getElementById('starter-chips');
+  const messagesWrap = document.getElementById('messages-wrap');
+  const chatScroll = document.getElementById('chat-scroll');
+  const voiceError = document.getElementById('voice-error');
   const micOrb = document.getElementById('mic-orb');
   const waveformEl = document.getElementById('waveform');
-  const voiceStatusEl = document.getElementById('voice-status');
-  const voiceErrorEl = document.getElementById('voice-error');
-  const muteBtn = document.getElementById('mute-btn');
-  const newChatBtn = document.getElementById('new-chat-btn');
-  const voiceEnginePill = document.getElementById('voice-engine-pill');
-  const transcriptEl = document.getElementById('transcript-messages');
-  const voiceChipsEl = document.getElementById('voice-chips');
-  const voiceTextForm = document.getElementById('voice-text-form');
-  const voiceTextInput = document.getElementById('voice-text-input');
+  const voiceStatus = document.getElementById('voice-status');
+  const textForm = document.getElementById('text-form');
+  const textInput = document.getElementById('text-input');
 
-  // Conversations refs
-  const convSearch = document.getElementById('conv-search');
-  const convLangFilter = document.getElementById('conv-lang-filter');
-  const clearConvBtn = document.getElementById('clear-conv-btn');
-  const convContainer = document.getElementById('conversations-container');
-
-  // Knowledge refs
+  const faqModal = document.getElementById('faq-modal');
+  const faqBody = document.getElementById('faq-body');
   const faqSearch = document.getElementById('faq-search');
-  const knowledgeContainer = document.getElementById('knowledge-container');
-
-  // Settings refs
+  const settingsModal = document.getElementById('settings-modal');
   const settingVoice = document.getElementById('setting-voice');
-  const settingLang = document.getElementById('setting-lang');
   const settingMode = document.getElementById('setting-mode');
   const settingAutospeak = document.getElementById('setting-autospeak');
   const copyEmbedBtn = document.getElementById('copy-embed-btn');
   const copyEmbedStatus = document.getElementById('copy-embed-status');
-  const embedCodeEl = document.getElementById('embed-code');
+  const embedCode = document.getElementById('embed-code');
 
-  // ---------------- Storage Helpers ----------------
+  // ---------------- Settings ----------------
   function loadSettings() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_SET_KEY) || '{}');
-      return {
-        voice: saved.voice || 'Aoede',
-        lang: saved.lang || 'auto',
-        mode: saved.mode || 'hd',
-        autoSpeak: saved.autoSpeak !== false,
-      };
+      const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+      return { voice: s.voice || 'Aoede', lang: s.lang || 'auto', mode: s.mode || 'hd', autoSpeak: s.autoSpeak !== false };
     } catch {
       return { voice: 'Aoede', lang: 'auto', mode: 'hd', autoSpeak: true };
     }
   }
 
   function saveSettings() {
-    localStorage.setItem(STORAGE_SET_KEY, JSON.stringify(settings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     syncSettingsUI();
-    renderOverview();
   }
 
-  function loadConversations() {
+  function useHdMode() {
+    return liveApiReady && settings.mode === 'hd';
+  }
+
+  function syncSettingsUI() {
+    settingVoice.value = settings.voice;
+    settingMode.value = settings.mode;
+    settingAutospeak.checked = settings.autoSpeak;
+    langButtons.forEach((b) => b.classList.toggle('active', b.dataset.lang === settings.lang));
+    modePillText.textContent = useHdMode() ? 'HD Voice' : 'Standard Voice';
+  }
+
+  // ---------------- Auth Flow ----------------
+  function showAuthError(msg) {
+    authError.textContent = msg || '';
+    authError.classList.toggle('visible', Boolean(msg));
+  }
+
+  function showWorkspace(user) {
+    currentUser = user;
+    userNameLabel.textContent = user.name || 'KavachAI User';
+    userPhoneLabel.textContent = user.phone;
+    authScreen.style.display = 'none';
+    appScreen.style.display = 'flex';
+    loadUserConversations();
+  }
+
+  function showLoginScreen() {
+    currentUser = null;
+    conversations = [];
+    activeConvId = null;
+    stopListening();
+    disconnectLive();
+    appScreen.style.display = 'none';
+    authScreen.style.display = 'grid';
+    phoneForm.style.display = 'block';
+    otpForm.style.display = 'none';
+    showAuthError('');
+  }
+
+  phoneForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showAuthError('');
     try {
-      const raw = JSON.parse(localStorage.getItem(STORAGE_CONV_KEY) || '[]');
-      return Array.isArray(raw) ? raw : [];
+      const res = await fetch('/api/auth/request-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: authPhone.value }),
+      });
+      const data = await res.json();
+      if (!res.ok) return showAuthError(data.error || 'Could not send OTP.');
+      pendingPhone = data.phone;
+      otpPhoneLabel.textContent = pendingPhone;
+      demoOtpCode.textContent = data.demoOtp || '------';
+      phoneForm.style.display = 'none';
+      otpForm.style.display = 'block';
+      authOtp.value = '';
+      authOtp.focus();
     } catch {
-      return [];
+      showAuthError('Network error. Please try again.');
+    }
+  });
+
+  fillOtpBtn.addEventListener('click', () => {
+    authOtp.value = demoOtpCode.textContent.trim();
+  });
+
+  changePhoneBtn.addEventListener('click', () => {
+    otpForm.style.display = 'none';
+    phoneForm.style.display = 'block';
+    showAuthError('');
+  });
+
+  otpForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showAuthError('');
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: pendingPhone, otp: authOtp.value, name: authName.value }),
+      });
+      const data = await res.json();
+      if (!res.ok) return showAuthError(data.error || 'Invalid OTP.');
+      showWorkspace(data.user);
+    } catch {
+      showAuthError('Verification failed. Please try again.');
+    }
+  });
+
+  logoutBtn.addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    showLoginScreen();
+  });
+
+  // ---------------- Separate Per-User Chat History ----------------
+  async function loadUserConversations() {
+    try {
+      const res = await fetch('/api/conversations');
+      if (res.status === 401) return showLoginScreen();
+      const data = await res.json();
+      conversations = Array.isArray(data.conversations) ? data.conversations : [];
+      if (conversations.length > 0 && !activeConvId) {
+        selectConversation(conversations[0].id);
+      } else {
+        renderHistory();
+        renderActiveMessages();
+      }
+    } catch {
+      conversations = [];
+      renderHistory();
     }
   }
 
-  function saveConversations() {
-    localStorage.setItem(STORAGE_CONV_KEY, JSON.stringify(conversations));
-    renderOverview();
-    if (activeView === 'conversations') renderConversations();
-  }
-
-  function getOrCreateActiveConversation() {
-    let conv = conversations.find((c) => c.id === activeConvId);
-    if (!conv) {
-      const now = new Date().toISOString();
-      conv = {
-        id: 'conv_' + Date.now(),
-        createdAt: now,
-        updatedAt: now,
-        lang: settings.lang,
-        messages: [],
-      };
-      conversations.unshift(conv);
-      activeConvId = conv.id;
+  async function ensureActiveConversation() {
+    if (activeConvId && conversations.some((c) => c.id === activeConvId)) return activeConvId;
+    const res = await fetch('/api/conversations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lang: settings.lang }),
+    });
+    const data = await res.json();
+    if (data.conversation) {
+      conversations.unshift(data.conversation);
+      activeConvId = data.conversation.id;
+      renderHistory();
+      return activeConvId;
     }
-    return conv;
+    return null;
   }
 
-  function recordMessage(role, text) {
+  async function persistMessage(role, text) {
     if (!text || !text.trim()) return;
-    const conv = getOrCreateActiveConversation();
-    conv.lang = settings.lang;
-    conv.updatedAt = new Date().toISOString();
-    conv.messages.push({ role, text: text.trim(), time: conv.updatedAt });
-    saveConversations();
+    const convId = await ensureActiveConversation();
+    if (!convId) return;
+    const res = await fetch(`/api/conversations/${encodeURIComponent(convId)}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role, text: text.trim(), lang: settings.lang }),
+    });
+    const data = await res.json();
+    if (data.conversation) {
+      const idx = conversations.findIndex((c) => c.id === convId);
+      if (idx >= 0) conversations[idx] = data.conversation;
+      renderHistory();
+    }
   }
 
-  // ---------------- Navigation ----------------
-  function switchView(viewName) {
-    activeView = viewName;
-    topbarTitle.textContent = VIEW_TITLES[viewName] || 'Overview';
-    navItems.forEach((btn) => btn.classList.toggle('active', btn.dataset.view === viewName));
-    views.forEach((v) => v.classList.toggle('active', v.id === `view-${viewName}`));
+  function selectConversation(convId) {
+    activeConvId = convId;
+    renderHistory();
+    renderActiveMessages();
     sidebar.classList.remove('open');
     backdrop.classList.remove('open');
-
-    if (viewName === 'overview') renderOverview();
-    if (viewName === 'conversations') renderConversations();
-    if (viewName === 'knowledge') renderKnowledge();
   }
 
-  navItems.forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
-  document.getElementById('topbar-start-voice').addEventListener('click', () => switchView('voice'));
-  document.getElementById('hero-start-btn').addEventListener('click', () => switchView('voice'));
-  document.getElementById('hero-faq-btn').addEventListener('click', () => switchView('knowledge'));
-  document.getElementById('overview-view-all-btn').addEventListener('click', () => switchView('conversations'));
+  function renderHistory() {
+    const q = (historySearch.value || '').trim().toLowerCase();
+    const list = conversations.filter(
+      (c) => !q || (c.title || '').toLowerCase().includes(q) || c.messages.some((m) => m.text.toLowerCase().includes(q))
+    );
 
-  menuBtn.addEventListener('click', () => {
-    sidebar.classList.toggle('open');
-    backdrop.classList.toggle('open');
+    if (list.length === 0) {
+      historyList.innerHTML = `<div class="history-empty">${conversations.length === 0 ? 'No conversations yet' : 'No matching chats'}</div>`;
+      return;
+    }
+
+    historyList.innerHTML = '';
+    list.forEach((c) => {
+      const item = document.createElement('div');
+      item.className = `history-item ${c.id === activeConvId ? 'active' : ''}`;
+      const title = document.createElement('div');
+      title.className = 'history-title';
+      title.textContent = c.title || 'New voice chat';
+      item.addEventListener('click', () => selectConversation(c.id));
+
+      const del = document.createElement('button');
+      del.className = 'history-del';
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = 'Delete chat';
+      del.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await fetch(`/api/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+        conversations = conversations.filter((x) => x.id !== c.id);
+        if (activeConvId === c.id) activeConvId = null;
+        renderHistory();
+        renderActiveMessages();
+      });
+
+      item.appendChild(title);
+      item.appendChild(del);
+      historyList.appendChild(item);
+    });
+  }
+
+  function renderActiveMessages() {
+    messagesWrap.innerHTML = '';
+    const conv = conversations.find((c) => c.id === activeConvId);
+    if (!conv || conv.messages.length === 0) {
+      welcomeCenter.style.display = 'block';
+      return;
+    }
+    welcomeCenter.style.display = 'none';
+    conv.messages.forEach((m) => appendBubble(m.role, m.text, m.time));
+  }
+
+  function appendBubble(role, text, timeIso = new Date().toISOString()) {
+    welcomeCenter.style.display = 'none';
+    const row = document.createElement('div');
+    row.className = `msg-row ${role}`;
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.textContent = `${role === 'user' ? 'You' : 'KavachAI'} · ${new Date(timeIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = text;
+    row.appendChild(meta);
+    row.appendChild(bubble);
+    messagesWrap.appendChild(row);
+    chatScroll.scrollTop = chatScroll.scrollHeight;
+    return bubble;
+  }
+
+  historySearch.addEventListener('input', renderHistory);
+
+  newChatBtn.addEventListener('click', () => {
+    stopListening();
+    clearAudioQueue();
+    disconnectLive();
+    activeConvId = null;
+    renderHistory();
+    renderActiveMessages();
+    showVoiceError('');
+    voiceStatus.textContent = 'Tap mic to speak';
   });
+
+  // ---------------- Sidebar & Modals ----------------
+  toggleSidebarBtn.addEventListener('click', () => {
+    if (window.innerWidth <= 780) {
+      sidebar.classList.toggle('open');
+      backdrop.classList.toggle('open');
+    } else {
+      sidebar.classList.toggle('collapsed');
+    }
+  });
+
   backdrop.addEventListener('click', () => {
     sidebar.classList.remove('open');
     backdrop.classList.remove('open');
   });
 
-  // ---------------- Waveform ----------------
+  document.getElementById('open-faq-btn').addEventListener('click', () => {
+    renderFaqModal();
+    faqModal.style.display = 'grid';
+  });
+  document.getElementById('close-faq-btn').addEventListener('click', () => { faqModal.style.display = 'none'; });
+
+  document.getElementById('open-settings-btn').addEventListener('click', () => { settingsModal.style.display = 'grid'; });
+  document.getElementById('close-settings-btn').addEventListener('click', () => { settingsModal.style.display = 'none'; });
+
+  function renderFaqModal() {
+    const q = (faqSearch.value || '').trim().toLowerCase();
+    faqBody.innerHTML = '';
+    faqSections.forEach((sec) => {
+      sec.items
+        .filter((i) => !q || i.q.toLowerCase().includes(q) || i.a.toLowerCase().includes(q))
+        .forEach((item) => {
+          const div = document.createElement('div');
+          div.className = 'faq-item';
+          div.innerHTML = `<div class="faq-q"></div><div class="faq-a"></div>`;
+          div.querySelector('.faq-q').textContent = item.q;
+          div.querySelector('.faq-a').textContent = item.a;
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-ghost btn-sm';
+          btn.type = 'button';
+          btn.textContent = 'Ask in Voice';
+          btn.addEventListener('click', () => {
+            faqModal.style.display = 'none';
+            handleUserText(item.q);
+          });
+          div.appendChild(btn);
+          faqBody.appendChild(div);
+        });
+    });
+  }
+
+  faqSearch.addEventListener('input', renderFaqModal);
+
+  // ---------------- Waveform & Voice Audio ----------------
   const waveBars = [];
   for (let i = 0; i < 16; i++) {
     const bar = document.createElement('div');
@@ -205,16 +400,11 @@
     waveformEl.classList.add('active');
     const data = analyserNode ? new Uint8Array(analyserNode.frequencyBinCount) : null;
     const tick = () => {
-      if (!isListening) {
-        stopWaveformAnimation();
-        return;
-      }
+      if (!isListening) return stopWaveformAnimation();
       if (analyserNode && data) {
         analyserNode.getByteFrequencyData(data);
         for (let i = 0; i < waveBars.length; i++) {
-          const val = data[i * 2] || 0;
-          const h = Math.max(6, Math.min(32, Math.round((val / 255) * 32)));
-          waveBars[i].style.height = `${h}px`;
+          waveBars[i].style.height = `${Math.max(6, Math.min(22, Math.round(((data[i * 2] || 0) / 255) * 22)))}px`;
         }
       }
       waveRaf = requestAnimationFrame(tick);
@@ -226,158 +416,14 @@
     if (waveRaf) cancelAnimationFrame(waveRaf);
     waveRaf = null;
     waveformEl.classList.remove('active');
-    waveBars.forEach((b) => {
-      b.style.height = '8px';
-    });
-  }
-
-  // ---------------- Helpers ----------------
-  function escapeHtml(str = '') {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function formatLangLabel(code) {
-    if (code === 'hi') return 'Hindi';
-    if (code === 'en') return 'English';
-    return 'Auto / Hinglish';
-  }
-
-  function formatTime(iso) {
-    try {
-      return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
-    }
-  }
-
-  function useHdMode() {
-    return liveApiReady && settings.mode === 'hd';
+    waveBars.forEach((b) => { b.style.height = '6px'; });
   }
 
   function showVoiceError(msg) {
-    if (!msg) {
-      voiceErrorEl.textContent = '';
-      voiceErrorEl.classList.remove('visible');
-      return;
-    }
-    voiceErrorEl.textContent = msg;
-    voiceErrorEl.classList.add('visible');
+    voiceError.textContent = msg || '';
+    voiceError.classList.toggle('visible', Boolean(msg));
   }
 
-  function updateStatusIndicators() {
-    const hd = useHdMode();
-    const label = hd ? 'HD Voice Ready' : 'Standard Voice Ready';
-    sidebarDot.classList.add('online');
-    topbarDot.classList.add('online');
-    sidebarStatusTitle.textContent = 'Assistant Online';
-    sidebarStatusSub.textContent = label;
-    topbarModeLabel.textContent = hd ? 'HD Voice' : 'Standard Voice';
-    voiceEnginePill.textContent = hd ? 'HD Voice' : 'Standard Voice';
-    statAvailability.textContent = 'Online';
-    statAvailabilityMeta.textContent = hd ? 'Natural HD voice active' : 'Standard voice fallback active';
-  }
-
-  // ---------------- Overview Rendering (100% Real Data) ----------------
-  function renderOverview() {
-    const totalConvs = conversations.length;
-    const totalMsgs = conversations.reduce((sum, c) => sum + c.messages.length, 0);
-
-    statConvCount.textContent = String(totalConvs);
-    statMsgCount.textContent = String(totalMsgs);
-    statVoiceProfile.textContent = settings.voice;
-    statLangProfile.textContent = formatLangLabel(settings.lang);
-
-    if (totalConvs === 0) {
-      overviewLangUsage.innerHTML =
-        '<div class="empty-state">No conversations recorded yet. Start a voice or text conversation to measure language usage.</div>';
-      overviewRecent.innerHTML =
-        '<div class="empty-state">No recent activity yet. Your recorded sessions will appear here.</div>';
-      return;
-    }
-
-    // Real language breakdown
-    const counts = { auto: 0, hi: 0, en: 0 };
-    conversations.forEach((c) => {
-      const k = counts[c.lang] !== undefined ? c.lang : 'auto';
-      counts[k] += 1;
-    });
-
-    overviewLangUsage.innerHTML = `<div class="lang-bar-list">${Object.entries(counts)
-      .map(([code, count]) => {
-        const pct = Math.round((count / totalConvs) * 100);
-        return `
-          <div class="lang-bar-row">
-            <div class="lang-bar-meta">
-              <span>${formatLangLabel(code)}</span>
-              <span style="color: var(--text-secondary);">${count} (${pct}%)</span>
-            </div>
-            <div class="lang-track"><div class="lang-fill" style="width:${pct}%"></div></div>
-          </div>`;
-      })
-      .join('')}</div>`;
-
-    const recent = conversations.slice(0, 4);
-    overviewRecent.innerHTML = `<div class="conv-list">${recent
-      .map((c) => {
-        const firstUser = c.messages.find((m) => m.role === 'user')?.text || 'Voice session';
-        return `
-          <button class="conv-item" data-open-conv="${c.id}" type="button">
-            <div class="conv-title">${escapeHtml(firstUser)}</div>
-            <div class="conv-sub">${formatLangLabel(c.lang)} · ${c.messages.length} messages · ${formatTime(c.updatedAt)}</div>
-          </button>`;
-      })
-      .join('')}</div>`;
-
-    overviewRecent.querySelectorAll('[data-open-conv]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedConvId = btn.dataset.openConv;
-        switchView('conversations');
-      });
-    });
-  }
-
-  // ---------------- Transcript & Chips ----------------
-  function appendTranscriptBubble(role, text, timeIso = new Date().toISOString()) {
-    const row = document.createElement('div');
-    row.className = `msg-row ${role}`;
-    const meta = document.createElement('div');
-    meta.className = 'msg-meta';
-    meta.textContent = `${role === 'user' ? 'You' : 'KavachAI'} · ${formatTime(timeIso)}`;
-    const bubble = document.createElement('div');
-    bubble.className = 'msg-bubble';
-    bubble.textContent = text;
-    row.appendChild(meta);
-    row.appendChild(bubble);
-    transcriptEl.appendChild(row);
-    transcriptEl.scrollTop = transcriptEl.scrollHeight;
-    return bubble;
-  }
-
-  function resetTranscriptView() {
-    transcriptEl.innerHTML = '';
-    appendTranscriptBubble(
-      'assistant',
-      'नमस्ते! मैं KavachAI Voice Assistant हूँ। आप बिना टाइप किए अपनी भाषा (हिंदी, Hinglish या English) में KavachAI के बारे में कुछ भी पूछ सकते हैं।'
-    );
-  }
-
-  function renderChips() {
-    voiceChipsEl.innerHTML = '';
-    QUICK_QUESTIONS.forEach((q) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip-btn';
-      btn.textContent = q;
-      btn.addEventListener('click', () => handleUserText(q));
-      voiceChipsEl.appendChild(btn);
-    });
-  }
-
-  // ---------------- Audio Playback & Capture (16kHz in / 24kHz out) ----------------
   function floatTo16BitPCMBase64(float32Array, inputSampleRate) {
     const targetRate = 16000;
     const ratio = inputSampleRate / targetRate;
@@ -396,9 +442,7 @@
   }
 
   function clearAudioQueue() {
-    activeSources.forEach((s) => {
-      try { s.stop(); } catch {}
-    });
+    activeSources.forEach((s) => { try { s.stop(); } catch {} });
     activeSources = [];
     if (playCtx) nextPlayTime = playCtx.currentTime;
   }
@@ -424,7 +468,6 @@
     const source = playCtx.createBufferSource();
     source.buffer = audioBuffer;
     source.connect(playCtx.destination);
-
     const startAt = Math.max(playCtx.currentTime, nextPlayTime);
     source.start(startAt);
     nextPlayTime = startAt + audioBuffer.duration;
@@ -449,10 +492,8 @@
     return new Promise((resolve, reject) => {
       if (liveWs && liveWs.readyState === WebSocket.OPEN) return resolve(liveWs);
       const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${wsProto}//${window.location.host}/ws/live?lang=${encodeURIComponent(settings.lang)}&voice=${encodeURIComponent(settings.voice)}`;
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(`${wsProto}//${window.location.host}/ws/live?lang=${encodeURIComponent(settings.lang)}&voice=${encodeURIComponent(settings.voice)}`);
       liveWs = ws;
-
       const timeout = setTimeout(() => reject(new Error('Connection timed out')), 9000);
 
       ws.onmessage = (event) => {
@@ -463,48 +504,42 @@
         } else if (msg.type === 'fallback') {
           clearTimeout(timeout);
           liveApiReady = false;
-          updateStatusIndicators();
+          syncSettingsUI();
           disconnectLive();
           reject(new Error(msg.reason || 'Switched to Standard Voice'));
         } else if (msg.type === 'audio' && msg.data) {
-          voiceStatusEl.textContent = 'बोल रहा हूँ... • Speaking...';
+          voiceStatus.textContent = 'बोल रहा हूँ... • Speaking...';
           playPCM24kBase64(msg.data);
         } else if (msg.type === 'input_transcript' && msg.text) {
           liveUserText += msg.text;
-          if (!currentUserBubble) currentUserBubble = appendTranscriptBubble('user', msg.text);
+          if (!currentUserBubble) currentUserBubble = appendBubble('user', msg.text);
           else currentUserBubble.textContent += msg.text;
-          transcriptEl.scrollTop = transcriptEl.scrollHeight;
+          chatScroll.scrollTop = chatScroll.scrollHeight;
         } else if (msg.type === 'output_transcript' && msg.text) {
           liveAssistantText += msg.text;
-          if (!currentAssistantBubble) currentAssistantBubble = appendTranscriptBubble('assistant', msg.text);
+          if (!currentAssistantBubble) currentAssistantBubble = appendBubble('assistant', msg.text);
           else currentAssistantBubble.textContent += msg.text;
-          transcriptEl.scrollTop = transcriptEl.scrollHeight;
+          chatScroll.scrollTop = chatScroll.scrollHeight;
         } else if (msg.type === 'interrupted') {
           clearAudioQueue();
           currentAssistantBubble = null;
         } else if (msg.type === 'turn_complete') {
-          if (liveUserText) recordMessage('user', liveUserText);
-          if (liveAssistantText) recordMessage('assistant', liveAssistantText);
+          if (liveUserText) persistMessage('user', liveUserText);
+          if (liveAssistantText) persistMessage('assistant', liveAssistantText);
           liveUserText = '';
           liveAssistantText = '';
           currentUserBubble = null;
           currentAssistantBubble = null;
-          if (!isListening) {
-            voiceStatusEl.textContent = 'Tap the microphone and speak in English, Hindi, or Hinglish';
-          }
+          if (!isListening) voiceStatus.textContent = 'Tap mic to speak';
         }
       };
 
-      ws.onerror = () => {
-        clearTimeout(timeout);
-        reject(new Error('Unable to reach voice server'));
-      };
-
+      ws.onerror = () => { clearTimeout(timeout); reject(new Error('Connection error')); };
       ws.onclose = () => {
         if (liveWs === ws) liveWs = null;
         if (isListening) {
           stopLiveMic();
-          showVoiceError('Connection lost. Please check your internet and tap the mic to reconnect.');
+          showVoiceError('Connection lost. Tap mic to reconnect.');
         }
       };
     });
@@ -513,13 +548,11 @@
   async function startLiveMic() {
     showVoiceError('');
     try {
-      voiceStatusEl.textContent = 'Connecting HD Voice...';
+      voiceStatus.textContent = 'Connecting HD Voice...';
       await ensureLiveConnection();
-
       captureStream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
-
       captureCtx = new (window.AudioContext || window.webkitAudioContext)();
       const source = captureCtx.createMediaStreamSource(captureStream);
       analyserNode = captureCtx.createAnalyser();
@@ -528,32 +561,28 @@
 
       processorNode.onaudioprocess = (e) => {
         if (!isListening || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
-        const input = e.inputBuffer.getChannelData(0);
-        liveWs.send(JSON.stringify({ type: 'audio', data: floatTo16BitPCMBase64(input, captureCtx.sampleRate) }));
+        liveWs.send(JSON.stringify({ type: 'audio', data: floatTo16BitPCMBase64(e.inputBuffer.getChannelData(0), captureCtx.sampleRate) }));
       };
 
       source.connect(analyserNode);
       analyserNode.connect(processorNode);
       processorNode.connect(captureCtx.destination);
-
       isListening = true;
       micOrb.classList.add('listening');
       startWaveformAnimation();
-      voiceStatusEl.textContent = 'सुन रहा हूँ... बोलिए (रोकने के लिए फिर दबाएं)';
+      voiceStatus.textContent = 'सुन रहा हूँ... बोलिए (रोकने के लिए फिर दबाएं)';
     } catch (err) {
       if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-        showVoiceError('Microphone permission denied. Please allow microphone access in your browser settings.');
-        voiceStatusEl.textContent = 'Microphone access required';
+        showVoiceError('Microphone permission denied. Please allow mic access in your browser.');
+        voiceStatus.textContent = 'Microphone access required';
         return;
       }
       if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
-        showVoiceError('No microphone device found on this computer.');
-        voiceStatusEl.textContent = 'No microphone detected';
+        showVoiceError('No microphone detected.');
         return;
       }
       settings.mode = 'standard';
       saveSettings();
-      updateStatusIndicators();
       startWebSpeechMic();
     }
   }
@@ -562,176 +591,124 @@
     isListening = false;
     micOrb.classList.remove('listening');
     stopWaveformAnimation();
-    if (liveWs && liveWs.readyState === WebSocket.OPEN) {
-      liveWs.send(JSON.stringify({ type: 'audio_end' }));
-    }
+    if (liveWs && liveWs.readyState === WebSocket.OPEN) liveWs.send(JSON.stringify({ type: 'audio_end' }));
     if (processorNode) { processorNode.disconnect(); processorNode = null; }
     if (analyserNode) { analyserNode.disconnect(); analyserNode = null; }
     if (captureStream) { captureStream.getTracks().forEach((t) => t.stop()); captureStream = null; }
     if (captureCtx) { captureCtx.close().catch(() => {}); captureCtx = null; }
-    voiceStatusEl.textContent = 'सोच रहा हूँ... • Thinking...';
+    voiceStatus.textContent = 'सोच रहा हूँ... • Thinking...';
   }
 
-  // ---------------- Standard Voice Fallback ----------------
   function speakWithBrowserTTS(text) {
     if (isMuted || !settings.autoSpeak || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
-    const hasDevanagari = /[\u0900-\u097F]/.test(text);
-    const targetLang = hasDevanagari || settings.lang === 'hi' ? 'hi-IN' : 'en-IN';
+    const hasDev = /[\u0900-\u097F]/.test(text);
+    const targetLang = hasDev || settings.lang === 'hi' ? 'hi-IN' : 'en-IN';
     utter.lang = targetLang;
     const voices = window.speechSynthesis.getVoices();
-    const matched =
-      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.toLowerCase())) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2)));
+    const matched = voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.toLowerCase())) || voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2)));
     if (matched) utter.voice = matched;
-    utter.onstart = () => {
-      micOrb.classList.add('speaking');
-      voiceStatusEl.textContent = 'बोल रहा हूँ... • Speaking...';
-    };
-    utter.onend = () => {
-      micOrb.classList.remove('speaking');
-      voiceStatusEl.textContent = 'Tap the microphone and speak in English, Hindi, or Hinglish';
-    };
+    utter.onstart = () => { micOrb.classList.add('speaking'); voiceStatus.textContent = 'बोल रहा हूँ... • Speaking...'; };
+    utter.onend = () => { micOrb.classList.remove('speaking'); voiceStatus.textContent = 'Tap mic to speak'; };
     window.speechSynthesis.speak(utter);
   }
 
   async function askChatFallback(userText) {
-    voiceStatusEl.textContent = 'सोच रहा हूँ... • Thinking...';
-    const conv = getOrCreateActiveConversation();
+    voiceStatus.textContent = 'सोच रहा हूँ... • Thinking...';
+    const conv = conversations.find((c) => c.id === activeConvId);
+    const history = conv ? conv.messages.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text })) : [];
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: userText,
-          history: conv.messages.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text })),
-          lang: settings.lang,
-        }),
+        body: JSON.stringify({ message: userText, history, lang: settings.lang }),
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        const errMsg = errData.error || 'Unable to reach the server right now. Please try again.';
-        showVoiceError(errMsg);
-        voiceStatusEl.textContent = 'Please try again';
+        showVoiceError(errData.error || 'Please wait a moment and try again.');
+        voiceStatus.textContent = 'Tap mic to speak';
         return;
       }
       const data = await res.json();
       const reply = data.reply || 'माफ़ कीजिए, कृपया दोबारा पूछें।';
-      appendTranscriptBubble('assistant', reply);
-      recordMessage('assistant', reply);
+      appendBubble('assistant', reply);
+      await persistMessage('assistant', reply);
       speakWithBrowserTTS(reply);
     } catch {
-      const errMsg = 'Unable to reach the server right now. Please check your connection and try again.';
-      showVoiceError(errMsg);
-      voiceStatusEl.textContent = 'Connection error';
+      showVoiceError('Unable to reach server. Please check your connection.');
+      voiceStatus.textContent = 'Connection error';
     }
   }
 
   function startWebSpeechMic() {
     showVoiceError('');
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      showVoiceError('Voice recognition is not supported in this browser. Please use Chrome/Edge or type below.');
-      return;
-    }
+    if (!SpeechRec) return showVoiceError('Voice input is not supported in this browser. Please type below.');
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     recognition = new SpeechRec();
     recognition.lang = settings.lang === 'en' ? 'en-IN' : 'hi-IN';
-    recognition.interimResults = false;
-    recognition.onstart = () => {
-      isListening = true;
-      micOrb.classList.add('listening');
-      voiceStatusEl.textContent = 'सुन रहा हूँ... बोलिए • Listening...';
-    };
+    recognition.onstart = () => { isListening = true; micOrb.classList.add('listening'); voiceStatus.textContent = 'सुन रहा हूँ... बोलिए'; };
     recognition.onresult = (e) => {
       const transcript = e.results?.[0]?.[0]?.transcript?.trim();
       if (transcript) {
-        appendTranscriptBubble('user', transcript);
-        recordMessage('user', transcript);
+        appendBubble('user', transcript);
+        persistMessage('user', transcript);
         askChatFallback(transcript);
       }
     };
     recognition.onerror = (e) => {
       isListening = false;
       micOrb.classList.remove('listening');
-      if (e.error === 'not-allowed') {
-        showVoiceError('Microphone permission denied. Please allow microphone access.');
-      } else {
-        showVoiceError('Could not hear clearly. Please tap the mic and speak again.');
-      }
+      showVoiceError(e.error === 'not-allowed' ? 'Microphone permission denied.' : 'Could not hear clearly. Please try again.');
     };
-    recognition.onend = () => {
-      isListening = false;
-      micOrb.classList.remove('listening');
-    };
+    recognition.onend = () => { isListening = false; micOrb.classList.remove('listening'); };
     recognition.start();
   }
 
   function stopListening() {
     if (!isListening) return;
     if (useHdMode()) stopLiveMic();
-    else {
-      isListening = false;
-      micOrb.classList.remove('listening');
-      try { recognition?.stop(); } catch {}
-    }
+    else { isListening = false; micOrb.classList.remove('listening'); try { recognition?.stop(); } catch {} }
   }
 
   async function handleUserText(text) {
     const clean = text.trim();
     if (!clean) return;
     showVoiceError('');
-    appendTranscriptBubble('user', clean);
+    appendBubble('user', clean);
 
     if (useHdMode()) {
       try {
-        voiceStatusEl.textContent = 'Connecting HD Voice...';
+        voiceStatus.textContent = 'Connecting HD Voice...';
         const ws = await ensureLiveConnection();
         liveUserText = clean;
         liveAssistantText = '';
         currentUserBubble = null;
         currentAssistantBubble = null;
         ws.send(JSON.stringify({ type: 'text', text: clean }));
-        voiceStatusEl.textContent = 'सोच रहा हूँ... • Thinking...';
+        voiceStatus.textContent = 'सोच रहा हूँ... • Thinking...';
         return;
       } catch {
-        // Fallback smoothly to /api/chat
+        // Fallback to /api/chat
       }
     }
 
-    recordMessage('user', clean);
+    await persistMessage('user', clean);
     await askChatFallback(clean);
   }
 
-  // Voice controls
   micOrb.addEventListener('click', () => {
     clearAudioQueue();
-    if (isListening) {
-      stopListening();
-      return;
-    }
+    if (isListening) return stopListening();
     if (useHdMode()) startLiveMic();
     else startWebSpeechMic();
   });
 
   muteBtn.addEventListener('click', () => {
     isMuted = !isMuted;
-    if (isMuted) {
-      clearAudioQueue();
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    }
-    muteBtn.textContent = isMuted ? 'Audio: Muted' : 'Audio: On';
-  });
-
-  newChatBtn.addEventListener('click', () => {
-    stopListening();
-    clearAudioQueue();
-    disconnectLive();
-    activeConvId = null;
-    resetTranscriptView();
-    showVoiceError('');
-    voiceStatusEl.textContent = 'Tap the microphone and speak in English, Hindi, or Hinglish';
+    if (isMuted) { clearAudioQueue(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+    muteBtn.textContent = isMuted ? '🔇' : '🔊';
   });
 
   langButtons.forEach((btn) => {
@@ -742,180 +719,25 @@
     });
   });
 
-  voiceTextForm.addEventListener('submit', (e) => {
+  textForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const val = voiceTextInput.value;
+    const val = textInput.value;
     if (!val.trim()) return;
-    voiceTextInput.value = '';
+    textInput.value = '';
     handleUserText(val);
   });
 
-  // ---------------- Conversations View ----------------
-  function renderConversations() {
-    const query = (convSearch.value || '').trim().toLowerCase();
-    const langFilter = convLangFilter.value;
-
-    const filtered = conversations.filter((c) => {
-      if (langFilter !== 'all' && c.lang !== langFilter) return false;
-      if (!query) return true;
-      return c.messages.some((m) => m.text.toLowerCase().includes(query));
-    });
-
-    if (filtered.length === 0) {
-      convContainer.innerHTML = `
-        <div class="empty-state">
-          ${conversations.length === 0
-            ? 'No saved conversations yet. Start a voice or text chat in the Voice Assistant tab and it will appear here.'
-            : 'No conversations match your search or filter.'}
-        </div>`;
-      return;
-    }
-
-    if (!selectedConvId || !filtered.some((c) => c.id === selectedConvId)) {
-      selectedConvId = filtered[0].id;
-    }
-    const active = filtered.find((c) => c.id === selectedConvId) || filtered[0];
-
-    convContainer.innerHTML = `
-      <div class="conv-grid">
-        <div class="conv-list">
-          ${filtered
-            .map((c) => {
-              const title = c.messages.find((m) => m.role === 'user')?.text || 'Voice session';
-              return `
-                <button class="conv-item ${c.id === active.id ? 'active' : ''}" data-conv-id="${c.id}" type="button">
-                  <div class="conv-title">${escapeHtml(title)}</div>
-                  <div class="conv-sub">${formatLangLabel(c.lang)} · ${c.messages.length} msgs · ${formatTime(c.updatedAt)}</div>
-                </button>`;
-            })
-            .join('')}
-        </div>
-        <div class="panel-card">
-          <div class="panel-header">
-            <h3 class="panel-title">Transcript (${formatLangLabel(active.lang)})</h3>
-            <span style="font-size: 12px; color: var(--text-secondary);">${new Date(active.createdAt).toLocaleString()}</span>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow-y: auto;">
-            ${active.messages
-              .map(
-                (m) => `
-              <div class="msg-row ${m.role}">
-                <div class="msg-meta">${m.role === 'user' ? 'Visitor' : 'KavachAI'} · ${formatTime(m.time)}</div>
-                <div class="msg-bubble">${escapeHtml(m.text)}</div>
-              </div>`
-              )
-              .join('')}
-          </div>
-        </div>
-      </div>`;
-
-    convContainer.querySelectorAll('[data-conv-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedConvId = btn.dataset.convId;
-        renderConversations();
-      });
-    });
-  }
-
-  convSearch.addEventListener('input', renderConversations);
-  convLangFilter.addEventListener('change', renderConversations);
-  clearConvBtn.addEventListener('click', () => {
-    conversations = [];
-    selectedConvId = null;
-    activeConvId = null;
-    saveConversations();
-  });
-
-  // ---------------- Knowledge & FAQs View ----------------
-  function renderKnowledge() {
-    if (faqSections.length === 0) {
-      knowledgeContainer.innerHTML = '<div class="empty-state">Loading KavachAI knowledge base...</div>';
-      return;
-    }
-    const q = (faqSearch.value || '').trim().toLowerCase();
-    const html = faqSections
-      .map((sec) => {
-        const items = sec.items.filter(
-          (item) => !q || item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q)
-        );
-        if (items.length === 0) return '';
-        return `
-          <div class="faq-section">
-            <h3>${escapeHtml(sec.category)}</h3>
-            <div class="faq-grid">
-              ${items
-                .map(
-                  (item) => `
-                <div class="faq-card">
-                  <div>
-                    <div class="faq-q">${escapeHtml(item.q)}</div>
-                    <div class="faq-a">${escapeHtml(item.a)}</div>
-                  </div>
-                  <div>
-                    <button class="btn btn-secondary btn-sm" data-ask-faq="${escapeHtml(item.q)}" type="button">
-                      Ask in Voice Assistant
-                    </button>
-                  </div>
-                </div>`
-                )
-                .join('')}
-            </div>
-          </div>`;
-      })
-      .join('');
-
-    knowledgeContainer.innerHTML = html || '<div class="empty-state">No matching FAQ topics found.</div>';
-    knowledgeContainer.querySelectorAll('[data-ask-faq]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const question = btn.dataset.askFaq;
-        switchView('voice');
-        handleUserText(question);
-      });
-    });
-  }
-
-  faqSearch.addEventListener('input', renderKnowledge);
-
-  // ---------------- Settings View ----------------
-  function syncSettingsUI() {
-    settingVoice.value = settings.voice;
-    settingLang.value = settings.lang;
-    settingMode.value = settings.mode;
-    settingAutospeak.checked = settings.autoSpeak;
-    langButtons.forEach((b) => b.classList.toggle('active', b.dataset.lang === settings.lang));
-    updateStatusIndicators();
-  }
-
-  settingVoice.addEventListener('change', () => {
-    settings.voice = settingVoice.value;
-    saveSettings();
-    if (liveWs) disconnectLive();
-  });
-
-  settingLang.addEventListener('change', () => {
-    settings.lang = settingLang.value;
-    saveSettings();
-    if (liveWs) disconnectLive();
-  });
-
-  settingMode.addEventListener('change', () => {
-    settings.mode = settingMode.value;
-    saveSettings();
-    if (liveWs) disconnectLive();
-  });
-
-  settingAutospeak.addEventListener('change', () => {
-    settings.autoSpeak = settingAutospeak.checked;
-    saveSettings();
-  });
+  settingVoice.addEventListener('change', () => { settings.voice = settingVoice.value; saveSettings(); if (liveWs) disconnectLive(); });
+  settingMode.addEventListener('change', () => { settings.mode = settingMode.value; saveSettings(); if (liveWs) disconnectLive(); });
+  settingAutospeak.addEventListener('change', () => { settings.autoSpeak = settingAutospeak.checked; saveSettings(); });
 
   copyEmbedBtn.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(embedCodeEl.textContent);
+      await navigator.clipboard.writeText(embedCode.textContent);
       copyEmbedStatus.textContent = 'Copied!';
       setTimeout(() => { copyEmbedStatus.textContent = ''; }, 2000);
     } catch {
-      copyEmbedStatus.textContent = 'Select and copy manually';
+      copyEmbedStatus.textContent = 'Copy manually';
     }
   });
 
@@ -926,30 +748,31 @@
   });
 
   // ---------------- Init ----------------
+  STARTER_CHIPS.forEach((q) => {
+    const btn = document.createElement('button');
+    btn.className = 'chip-btn';
+    btn.type = 'button';
+    btn.textContent = q;
+    btn.addEventListener('click', () => handleUserText(q));
+    starterChips.appendChild(btn);
+  });
+
   syncSettingsUI();
-  resetTranscriptView();
-  renderChips();
-  renderOverview();
 
-  fetch('/api/health')
-    .then((r) => r.json())
-    .then((data) => {
-      liveApiReady = Boolean(data?.liveApiReady);
-      updateStatusIndicators();
-      renderOverview();
-    })
-    .catch(() => {
-      liveApiReady = false;
-      updateStatusIndicators();
-    });
+  fetch('/api/health').then((r) => r.json()).then((d) => {
+    liveApiReady = Boolean(d?.liveApiReady);
+    syncSettingsUI();
+  }).catch(() => {});
 
-  fetch('/api/knowledge')
-    .then((r) => r.json())
-    .then((data) => {
-      faqSections = Array.isArray(data?.sections) ? data.sections : [];
-      if (activeView === 'knowledge') renderKnowledge();
+  fetch('/api/knowledge').then((r) => r.json()).then((d) => {
+    faqSections = Array.isArray(d?.sections) ? d.sections : [];
+  }).catch(() => {});
+
+  fetch('/api/auth/me')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (d?.authenticated && d.user) showWorkspace(d.user);
+      else showLoginScreen();
     })
-    .catch(() => {
-      faqSections = [];
-    });
+    .catch(() => showLoginScreen());
 })();
