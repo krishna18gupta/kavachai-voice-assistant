@@ -6,7 +6,7 @@ import express from 'express';
 import cors from 'cors';
 import { WebSocketServer } from 'ws';
 import { GoogleGenAI } from '@google/genai';
-import { buildSystemInstruction, getOfflineFallbackReply } from './kavachKnowledge.js';
+import { buildSystemInstruction, getOfflineFallbackReply, KAVACHAI_FAQ_SECTIONS } from './kavachKnowledge.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +16,7 @@ const PORT = Number(process.env.PORT || 3000);
 const LIVE_MODEL = process.env.LIVE_MODEL || 'gemini-3.8-live';
 const CHAT_MODEL = process.env.CHAT_MODEL || 'gemini-3-flash-preview';
 const VOICE_NAME = process.env.VOICE_NAME || 'Aoede';
+const ALLOWED_VOICES = new Set(['Aoede', 'Kore', 'Puck', 'Charon']);
 
 function getApiKey() {
   const key = (process.env.GEMINI_API_KEY || '').trim();
@@ -36,7 +37,13 @@ app.get('/api/health', (_req, res) => {
     chatApiReady: hasKey,
     liveModel: LIVE_MODEL,
     chatModel: CHAT_MODEL,
+    defaultVoice: VOICE_NAME,
+    availableVoices: Array.from(ALLOWED_VOICES),
   });
+});
+
+app.get('/api/knowledge', (_req, res) => {
+  res.json({ sections: KAVACHAI_FAQ_SECTIONS });
 });
 
 /**
@@ -99,6 +106,8 @@ const wss = new WebSocketServer({ server, path: '/ws/live' });
 wss.on('connection', async (clientWs, req) => {
   const url = new URL(req.url || '/ws/live', `http://${req.headers.host || 'localhost'}`);
   const lang = url.searchParams.get('lang') || 'auto';
+  const requestedVoice = url.searchParams.get('voice') || VOICE_NAME;
+  const activeVoice = ALLOWED_VOICES.has(requestedVoice) ? requestedVoice : VOICE_NAME;
   const apiKey = getApiKey();
 
   if (!apiKey) {
@@ -129,7 +138,7 @@ wss.on('connection', async (clientWs, req) => {
         responseModalities: ['audio'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: VOICE_NAME },
+            prebuiltVoiceConfig: { voiceName: activeVoice },
           },
         },
         systemInstruction: {

@@ -149,3 +149,79 @@ export function getOfflineFallbackReply(userText = '', preferredLang = 'auto') {
     ? 'KavachAI ek AI video intelligence platform hai jo aapke maujooda CCTV cameras ko smart security system mein badal deta hai. Yeh 194 events jaise fight, fire, intrusion ya PPE lapse turant detect karke second-look AI check ke baad WhatsApp, app ya call par alert bhejta hai. Demo ke liye +91 72399 61270 par sampark karein.'
     : 'KavachAI is an AI video intelligence platform that turns your existing CCTV cameras into a proactive security system. It detects 194 events across 11 industries, verifies alerts with a second-look AI model to reduce false alarms, and notifies the right person via dashboard, mobile app, WhatsApp, or phone call.';
 }
+
+/**
+ * Structured Knowledge & FAQ sections strictly derived from verified kavachai.in content.
+ */
+export const KAVACHAI_FAQ_SECTIONS = [
+  {
+    id: 'how-it-works',
+    category: 'How It Works & Operations',
+    items: [
+      {
+        q: 'How does KavachAI operate step by step?',
+        a: 'KavachAI operates in four steps: (01) See — connects to existing CCTV cameras and NVRs over RTSP; (02) Understand — two-speed AI detects events and understands scene context; (03) Decide — risk scoring plus second-look verification filters out false alarms; (04) Act — routes alerts to dashboard, mobile app, WhatsApp, or phone call.',
+      },
+      {
+        q: 'How does KavachAI prevent false alarms?',
+        a: 'A second-look vision-language check reviews each candidate event before alerting. For example, someone sitting on a step is rejected as a fall alert and logged only for audit.',
+      },
+      {
+        q: 'What is "Ask Your Footage"?',
+        a: 'Plain-language video search across cameras—such as searching "person in a red jacket near the gate after 9 PM"—instead of manually scrubbing through hours of recorded video.',
+      },
+    ],
+  },
+  {
+    id: 'cctv-compatibility',
+    category: 'CCTV Compatibility & Deployment',
+    items: [
+      {
+        q: 'Does KavachAI work with existing CCTV cameras?',
+        a: 'Yes. It connects directly to existing CCTV cameras and NVRs over standard RTSP streams without requiring a hardware overhaul. KavachAI can also supply and set up new cameras if additional coverage is needed.',
+      },
+      {
+        q: 'Can video be processed on-site instead of the cloud?',
+        a: 'Yes. Processing can run on-site (on-premise) so video never leaves your premises, or in the cloud, or in a hybrid setup.',
+      },
+    ],
+  },
+  {
+    id: 'industries-events',
+    category: 'Industries & Security Monitoring',
+    items: [
+      {
+        q: 'Which industries and events does KavachAI cover?',
+        a: 'KavachAI includes 194 events across 11 industries, with 6 key verticals: Campuses (ragging, fights, restricted blocks, crowding), Retail & Jewellery (shoplifting, weapons, counter queues), Banks & ATMs (tampering, after-hours break-ins), Hospitals (patient falls, staff aggression, clear ambulance bays), Factories & Warehouses (PPE lapses, forklift near-misses, machine danger zones), and Government & Public Safety (road safety, civic issues, ANPR watchlists).',
+      },
+      {
+        q: 'Is panic & distress signal detection live?',
+        a: 'Panic and distress signals (early signs of fear, panic, and distress) are currently listed as In Development on kavachai.in and not yet live.',
+      },
+    ],
+  },
+  {
+    id: 'privacy-trust',
+    category: 'Privacy, Security & Compliance',
+    items: [
+      {
+        q: 'How does KavachAI handle data privacy and evidence integrity?',
+        a: 'KavachAI is built with role-based access control, SHA-256 evidence fingerprinting at capture, tamper-evident audit logs, and compliance aligned with India’s DPDP Act, 2023 and EU GDPR.',
+      },
+    ],
+  },
+  {
+    id: 'pricing-support',
+    category: 'Pricing, Demos & Support',
+    items: [
+      {
+        q: 'How is KavachAI priced and how can I book a demo?',
+        a: 'Pricing is custom/quote-based depending on camera count, on-site vs. cloud deployment, and modules. You can book a free 30-minute live demo on real footage via kavachai.in, email sales@kavachai.in, or call/WhatsApp +91 72399 61270.',
+      },
+      {
+        q: 'What internship roles and contact channels are available?',
+        a: 'Four internships are open on kavachai.in/careers: AI/ML Intern (Remote), Software Intern — Web & Mobile (Hybrid, Noida), Data & Annotation Intern (Hybrid, Noida), and Community & Campus Programmes Intern (Remote). General enquiries & Grievance Officer (Hemendra Harsh): info@kavachai.in.',
+      },
+    ],
+  },
+];

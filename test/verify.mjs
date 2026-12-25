@@ -14,17 +14,25 @@ async function run() {
   assert.equal(health.ok, true);
   console.log('PASS [1/6] GET /api/health ->', JSON.stringify(health));
 
-  // 2. Static assets (index.html & widget.js)
-  const [homeRes, widgetRes] = await Promise.all([
+  // 2. Static assets & knowledge API (index.html, app.css, app.js, widget.js, /api/knowledge)
+  const [homeRes, cssRes, jsRes, widgetRes, knowledgeRes] = await Promise.all([
     fetch(`${BASE}/`),
+    fetch(`${BASE}/app.css`),
+    fetch(`${BASE}/app.js`),
     fetch(`${BASE}/widget.js`),
+    fetch(`${BASE}/api/knowledge`),
   ]);
   assert.equal(homeRes.status, 200);
+  assert.equal(cssRes.status, 200);
+  assert.equal(jsRes.status, 200);
   assert.equal(widgetRes.status, 200);
+  assert.equal(knowledgeRes.status, 200);
   const widgetCode = await widgetRes.text();
+  const knowledgeData = await knowledgeRes.json();
   assert.ok(widgetCode.includes('KavachAI Voice Assistant'));
   assert.ok(widgetCode.includes('cal.com/kavachai/30min'));
-  console.log(`PASS [2/6] Static assets served (widget.js = ${widgetCode.length} bytes)`);
+  assert.ok(Array.isArray(knowledgeData.sections) && knowledgeData.sections.length >= 5);
+  console.log(`PASS [2/6] Dashboard assets & /api/knowledge served (widget.js = ${widgetCode.length} bytes, ${knowledgeData.sections.length} FAQ sections)`);
 
   // 3. Input validation on /api/chat
   const badRes = await fetch(`${BASE}/api/chat`, {

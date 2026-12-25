@@ -3,135 +3,271 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KavachAI Voice Assistant — Demo &amp; Embed Guide</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #07111F;
-      --card: #0D1B2E;
-      --border: rgba(0, 212, 255, 0.2);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --cyan: #00D4FF;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at top right, rgba(0, 212, 255, 0.14), transparent 45%),
-                  radial-gradient(circle at bottom left, rgba(37, 99, 235, 0.16), transparent 40%),
-                  var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 40px 20px 120px;
-    }
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: rgba(0, 212, 255, 0.12);
-      border: 1px solid rgba(0, 212, 255, 0.35);
-      color: var(--cyan);
-      font-size: 12.5px;
-      font-weight: 600;
-    }
-    h1 {
-      font-size: clamp(28px, 4vw, 44px);
-      line-height: 1.15;
-      margin: 16px 0 12px;
-    }
-    p.lead {
-      color: var(--muted);
-      font-size: 17px;
-      line-height: 1.6;
-      max-width: 720px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-      margin: 32px 0;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-    }
-    .card h3 {
-      margin: 0 0 8px;
-      font-size: 16px;
-    }
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.55;
-    }
-    pre {
-      background: #040b16;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      overflow-x: auto;
-      font-size: 13px;
-      color: #e2e8f0;
-    }
-    .cta-note {
-      margin-top: 24px;
-      padding: 16px 20px;
-      border-radius: 14px;
-      background: rgba(0, 212, 255, 0.1);
-      border: 1px solid rgba(0, 212, 255, 0.28);
-      font-size: 14.5px;
-      line-height: 1.55;
-    }
-  </style>
+  <title>KavachAI — Voice Assistant Workspace</title>
+  <link rel="stylesheet" href="/app.css" />
 </head>
 <body>
-  <div class="container">
-    <span class="badge">KavachAI • Voice Assistant Preview</span>
-    <h1>KavachAI Voice Assistant</h1>
-    <p class="lead">
-      Built for visitors who prefer speaking instead of typing on a keyboard. Ask anything about
-      KavachAI in <strong>Hindi (हिंदी)</strong>, <strong>Hinglish</strong>, or <strong>English</strong>
-      using the floating voice button in the bottom-right corner.
-    </p>
+  <div class="app-shell">
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
-    <div class="grid">
-      <div class="card">
-        <h3>1. Natural Human-Like Voice</h3>
-        <p>Understands spoken questions in Hindi, Hinglish, and English and replies in a warm, natural human voice in the visitor's own language.</p>
-      </div>
-      <div class="card">
-        <h3>2. Zero-Keyboard Friendly</h3>
-        <p>Large tap-to-speak microphone button, spoken answers, one-tap sample questions, and instant Demo, WhatsApp, and Call shortcuts.</p>
-      </div>
-      <div class="card">
-        <h3>3. Drop-In Ready for kavachai.in</h3>
-        <p>Cleanly isolated floating widget that embeds onto any page with a single script tag without affecting existing design or layout.</p>
-      </div>
-    </div>
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-mark">K</div>
+          <div>
+            <div class="brand-name">KavachAI</div>
+            <div class="brand-tag">Voice Assistant</div>
+          </div>
+        </div>
 
-    <h2>Embed on kavachai.in</h2>
-    <p style="color: var(--muted); font-size: 14px;">
-      Add this single line before the closing <code>&lt;/body&gt;</code> tag of <strong>kavachai.in</strong>:
-    </p>
-    <pre><code>&lt;script src="https://kavachai-voice-assistant.onrender.com/widget.js" data-lang="auto" defer&gt;&lt;/script&gt;</code></pre>
+        <nav class="nav-list">
+          <button class="nav-item active" data-view="overview" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Overview
+          </button>
+          <button class="nav-item" data-view="voice" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            Voice Assistant
+          </button>
+          <button class="nav-item" data-view="conversations" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Conversations
+          </button>
+          <button class="nav-item" data-view="knowledge" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            Knowledge &amp; FAQs
+          </button>
+          <button class="nav-item" data-view="settings" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Voice &amp; Settings
+          </button>
+        </nav>
+      </div>
 
-    <div class="cta-note">
-      <strong>Try it right now:</strong> Click the <strong>"बोलकर पूछें • Ask by Voice"</strong> button at the bottom-right corner of this page and ask:<br />
-      <em>"KavachAI मेरे पुराने CCTV cameras पर कैसे काम करता है?"</em> or <em>"Demo aur pricing ke baare mein batao"</em>.
+      <div class="sidebar-footer">
+        <div class="status-card">
+          <div class="status-row">
+            <span class="dot" id="sidebar-dot"></span>
+            <span id="sidebar-status-title">Checking status...</span>
+          </div>
+          <div class="status-sub" id="sidebar-status-sub">Connecting to assistant</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-btn" id="menu-btn" type="button" aria-label="Toggle Menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 class="page-title" id="topbar-title">Overview</h1>
+        </div>
+        <div class="topbar-actions">
+          <span class="pill-status">
+            <span class="dot" id="topbar-dot"></span>
+            <span id="topbar-mode-label">Checking...</span>
+          </span>
+          <button class="btn btn-primary btn-sm" id="topbar-start-voice" type="button">Start Voice Chat</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- OVERVIEW -->
+        <section class="view active" id="view-overview">
+          <div class="hero-card">
+            <div>
+              <h2>Welcome to KavachAI Voice Assistant</h2>
+              <p>
+                A zero-keyboard, multilingual voice experience designed for visitors to ask questions about
+                KavachAI in <strong>English</strong>, <strong>Hindi (हिंदी)</strong>, or <strong>Hinglish</strong>
+                and receive natural spoken answers.
+              </p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn btn-primary" id="hero-start-btn" type="button">Start Voice Conversation</button>
+              <button class="btn btn-secondary" id="hero-faq-btn" type="button">Browse Knowledge &amp; FAQs</button>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Assistant Availability</div>
+              <div class="stat-value" id="stat-availability">—</div>
+              <div class="stat-meta" id="stat-availability-meta">Checking live service</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Saved Conversations</div>
+              <div class="stat-value" id="stat-conv-count">0</div>
+              <div class="stat-meta">Stored locally in this browser</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Messages Exchanged</div>
+              <div class="stat-value" id="stat-msg-count">0</div>
+              <div class="stat-meta">Across recorded sessions</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Active Voice &amp; Language</div>
+              <div class="stat-value" id="stat-voice-profile" style="font-size: 19px;">Aoede</div>
+              <div class="stat-meta" id="stat-lang-profile">Auto / Hinglish</div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3 class="panel-title">Language Usage (Measured)</h3>
+              </div>
+              <div id="overview-lang-usage"></div>
+            </div>
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3 class="panel-title">Recent Activity</h3>
+                <button class="btn btn-secondary btn-sm" id="overview-view-all-btn" type="button">View All</button>
+              </div>
+              <div id="overview-recent-activity"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VOICE ASSISTANT -->
+        <section class="view" id="view-voice">
+          <div class="voice-layout">
+            <div class="voice-stage-card">
+              <div style="width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px;">
+                <div class="segmented" role="group" aria-label="Language Selector">
+                  <button class="seg-btn active" data-lang="auto" type="button">Auto / Hinglish</button>
+                  <button class="seg-btn" data-lang="hi" type="button">हिंदी</button>
+                  <button class="seg-btn" data-lang="en" type="button">English</button>
+                </div>
+              </div>
+
+              <div class="orb-wrap">
+                <button class="mic-orb" id="mic-orb" type="button" aria-label="Tap to Speak">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" y1="19" x2="12" y2="22"/>
+                  </svg>
+                </button>
+
+                <div class="waveform" id="waveform" aria-hidden="true"></div>
+
+                <div class="voice-status-text" id="voice-status">
+                  Tap the microphone and speak in English, Hindi, or Hinglish
+                </div>
+
+                <div class="error-banner" id="voice-error"></div>
+              </div>
+
+              <div class="voice-controls-row">
+                <button class="btn btn-secondary btn-sm" id="mute-btn" type="button">Audio: On</button>
+                <button class="btn btn-secondary btn-sm" id="new-chat-btn" type="button">New Session</button>
+              </div>
+            </div>
+
+            <div class="transcript-card">
+              <div class="transcript-header">
+                <span style="font-weight: 600; font-size: 14px;">Live Conversation Transcript</span>
+                <span class="pill-status" id="voice-engine-pill">HD Voice</span>
+              </div>
+
+              <div class="transcript-messages" id="transcript-messages"></div>
+
+              <div class="chips-bar" id="voice-chips"></div>
+
+              <form class="composer" id="voice-text-form">
+                <input class="input" id="voice-text-input" type="text" placeholder="Type a question if you prefer (optional)..." />
+                <button class="btn btn-primary btn-sm" type="submit">Send</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- CONVERSATIONS -->
+        <section class="view" id="view-conversations">
+          <div class="toolbar">
+            <input class="input" id="conv-search" type="search" placeholder="Search conversations..." />
+            <select class="input" id="conv-lang-filter" style="max-width: 180px;">
+              <option value="all">All Languages</option>
+              <option value="auto">Auto / Hinglish</option>
+              <option value="hi">Hindi</option>
+              <option value="en">English</option>
+            </select>
+            <button class="btn btn-danger btn-sm" id="clear-conv-btn" type="button">Clear History</button>
+          </div>
+          <div id="conversations-container"></div>
+        </section>
+
+        <!-- KNOWLEDGE & FAQS -->
+        <section class="view" id="view-knowledge">
+          <div class="toolbar">
+            <input class="input" id="faq-search" type="search" placeholder="Search KavachAI knowledge &amp; FAQs..." />
+          </div>
+          <div id="knowledge-container"></div>
+        </section>
+
+        <!-- VOICE & SETTINGS -->
+        <section class="view" id="view-settings">
+          <div class="settings-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3 class="panel-title">Voice &amp; Language Preferences</h3>
+              </div>
+
+              <div class="field">
+                <label for="setting-voice">Assistant Voice</label>
+                <select class="input" id="setting-voice">
+                  <option value="Aoede">Aoede — Warm Female (Default)</option>
+                  <option value="Kore">Kore — Clear Female</option>
+                  <option value="Puck">Puck — Friendly Male</option>
+                  <option value="Charon">Charon — Deep Male</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="setting-lang">Default Conversation Language</label>
+                <select class="input" id="setting-lang">
+                  <option value="auto">Auto / Hinglish (Hindi + English)</option>
+                  <option value="hi">हिंदी (Hindi)</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="setting-mode">Voice Quality Mode</label>
+                <select class="input" id="setting-mode">
+                  <option value="hd">HD Voice (Recommended)</option>
+                  <option value="standard">Standard Voice</option>
+                </select>
+              </div>
+
+              <div class="toggle-row">
+                <div>
+                  <div style="font-size: 13.5px; font-weight: 600;">Speak Replies Automatically</div>
+                  <div style="font-size: 12px; color: var(--text-secondary);">Play audio responses aloud in the workspace</div>
+                </div>
+                <input type="checkbox" id="setting-autospeak" checked style="width: 18px; height: 18px; accent-color: #00d4ff;" />
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3 class="panel-title">Website Integration (For Teammates)</h3>
+              </div>
+              <p style="margin: 0 0 10px; font-size: 13.5px; color: var(--text-secondary); line-height: 1.55;">
+                Share this embed snippet with your teammate to add the floating KavachAI Voice Assistant widget before <code>&lt;/body&gt;</code> on <strong>kavachai.in</strong>:
+              </p>
+              <div class="code-box" id="embed-code">&lt;script src="https://kavachai-voice-assistant.onrender.com/widget.js" data-lang="auto" defer&gt;&lt;/script&gt;</div>
+              <button class="btn btn-primary btn-sm" id="copy-embed-btn" type="button">Copy Embed Snippet</button>
+              <span id="copy-embed-status" style="font-size: 12px; color: var(--success); margin-left: 10px;"></span>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
   </div>
 
-  <!-- Embed the KavachAI Voice Assistant Widget -->
-  <script src="/widget.js" data-lang="auto" defer></script>
+  <script src="/app.js"></script>
 </body>
 </html>
