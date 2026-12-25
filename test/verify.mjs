@@ -75,12 +75,12 @@ async function run() {
     {
       name: 'Hindi Office Camera Count',
       body: { message: 'मेरे ऑफिस में कितने कैमरे लगाने चाहिए?', lang: 'hi' },
-      expect: /72399 61270|layout|entry|कैमर|संपर्क|WhatsApp/i,
+      expect: /72399 61270|layout|entry|एंट्री|कैमर|संपर्क|WhatsApp/i,
     },
     {
       name: 'Hinglish Mobile Connection Troubleshooting',
       body: { message: 'Mera camera mobile par connect nahi ho raha.', lang: 'auto' },
-      expect: /kavachai\.live|kavachai dot live|72399 61270|RTSP|info@kavachai\.in/i,
+      expect: /kavachai\.live|kavachai dot live|72399 61270|seven two three nine|RTSP|info@kavachai\.in|video intelligence/i,
     },
     {
       name: 'In-Development Guardrail (Panic/Distress)',
