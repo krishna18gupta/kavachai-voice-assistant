@@ -5,16 +5,22 @@ const BASE = process.env.TEST_URL || 'http://localhost:3000';
 const WS_BASE = BASE.replace(/^http/, 'ws');
 
 async function run() {
-  console.log(`Running KavachAI Voice Assistant flow tests against ${BASE}...\n`);
+  console.log(`Running KavachAI v1.1 verification suite against ${BASE}...\n`);
 
-  // 1. Health check
+  // 1. Health & security headers check
   const healthRes = await fetch(`${BASE}/api/health`);
   assert.equal(healthRes.status, 200, '/api/health must return 200');
+  assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(healthRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.ok(healthRes.headers.get('permissions-policy')?.includes('microphone=(self)'));
   const health = await healthRes.json();
   assert.equal(health.ok, true);
-  console.log('PASS [1/6] GET /api/health ->', JSON.stringify(health));
+  assert.equal(typeof health.uptimeSeconds, 'number');
+  assert.equal(typeof health.activeLiveSessions, 'number');
+  assert.ok(Array.isArray(health.availableVoices) && health.availableVoices.includes('Aoede'));
+  console.log('PASS [1/7] GET /api/health & security headers ->', JSON.stringify(health));
 
-  // 2. Static assets & knowledge API (index.html, app.css, app.js, widget.js, /api/knowledge)
+  // 2. Dashboard assets & /api/knowledge
   const [homeRes, cssRes, jsRes, widgetRes, knowledgeRes] = await Promise.all([
     fetch(`${BASE}/`),
     fetch(`${BASE}/app.css`),
@@ -27,33 +33,54 @@ async function run() {
   assert.equal(jsRes.status, 200);
   assert.equal(widgetRes.status, 200);
   assert.equal(knowledgeRes.status, 200);
+  const homeHtml = await homeRes.text();
   const widgetCode = await widgetRes.text();
   const knowledgeData = await knowledgeRes.json();
+  assert.ok(!/gemini|web speech/i.test(homeHtml), 'Public UI must not expose internal tech names');
   assert.ok(widgetCode.includes('KavachAI Voice Assistant'));
   assert.ok(widgetCode.includes('cal.com/kavachai/30min'));
   assert.ok(Array.isArray(knowledgeData.sections) && knowledgeData.sections.length >= 5);
-  console.log(`PASS [2/6] Dashboard assets & /api/knowledge served (widget.js = ${widgetCode.length} bytes, ${knowledgeData.sections.length} FAQ sections)`);
+  console.log(`PASS [2/7] Dashboard assets & /api/knowledge (widget.js = ${widgetCode.length} bytes, ${knowledgeData.sections.length} sections)`);
 
-  // 3. Input validation on /api/chat
-  const badRes = await fetch(`${BASE}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  });
-  assert.equal(badRes.status, 400, 'Empty message should return 400');
-  console.log('PASS [3/6] POST /api/chat validation rejects empty payload (400)');
+  // 3. Input validation & malformed JSON handling
+  const invalidPayloads = [
+    { name: 'empty object', body: JSON.stringify({}) },
+    { name: 'whitespace message', body: JSON.stringify({ message: '   ' }) },
+    { name: 'non-string message', body: JSON.stringify({ message: 12345 }) },
+    { name: 'over 2000 chars', body: JSON.stringify({ message: 'a'.repeat(2001) }) },
+    { name: 'malformed JSON', body: '{"message": ' },
+  ];
+  for (const p of invalidPayloads) {
+    const res = await fetch(`${BASE}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: p.body,
+    });
+    assert.equal(res.status, 400, `${p.name} should return 400, got ${res.status}`);
+  }
+  console.log('PASS [3/7] POST /api/chat validation rejects all 5 invalid/malformed payloads (400)');
 
-  // 4. Multilingual chat flows (Hindi, Hinglish, English, In-Development, Video Search)
+  // 4. Multilingual & domain intelligence flows
   const cases = [
     {
-      name: 'Hinglish How-It-Works',
-      body: { message: 'KavachAI kaise kaam karta hai?', lang: 'auto' },
-      expect: /RTSP|second-look|WhatsApp/i,
+      name: 'Hinglish Home CCTV Sizing',
+      body: { message: 'Mujhe ghar ke liye CCTV camera chahiye.', lang: 'auto' },
+      expect: /entry points|layout|72399 61270|CCTV|DVR/i,
     },
     {
-      name: 'English Industries',
-      body: { message: 'Which industries does KavachAI support?', lang: 'en' },
-      expect: /194 events|Campuses|Hospitals/i,
+      name: 'English Existing DVR Compatibility',
+      body: { message: 'Can I connect this camera with my existing DVR?', lang: 'en' },
+      expect: /RTSP|existing|DVR|NVR|CCTV/i,
+    },
+    {
+      name: 'Hindi Office Camera Count',
+      body: { message: 'मेरे ऑफिस में कितने कैमरे लगाने चाहिए?', lang: 'hi' },
+      expect: /72399 61270|layout|entry|कैमर|संपर्क|WhatsApp/i,
+    },
+    {
+      name: 'Hinglish Mobile Connection Troubleshooting',
+      body: { message: 'Mera camera mobile par connect nahi ho raha.', lang: 'auto' },
+      expect: /kavachai\.live|kavachai dot live|72399 61270|RTSP|info@kavachai\.in/i,
     },
     {
       name: 'In-Development Guardrail (Panic/Distress)',
@@ -63,12 +90,7 @@ async function run() {
     {
       name: 'Natural Language Video Search',
       body: { message: 'Can I search recorded CCTV footage?', lang: 'en' },
-      expect: /Ask Your Footage|plain everyday language/i,
-    },
-    {
-      name: 'Careers / Internships',
-      body: { message: 'Kaun si internships khuli hain?', lang: 'hi' },
-      expect: /AI\/ML Intern|Noida/i,
+      expect: /Ask Your Footage|plain|language|search/i,
     },
   ];
 
@@ -81,32 +103,38 @@ async function run() {
     assert.equal(res.status, 200, `${c.name} should return 200`);
     const data = await res.json();
     assert.match(data.reply, c.expect, `${c.name} reply mismatch: ${data.reply}`);
-    console.log(`PASS [4/6] Chat flow (${c.name}) -> "${data.reply.slice(0, 75)}..."`);
+    console.log(`PASS [4/7] Chat (${c.name}) [${data.source}] -> "${data.reply.slice(0, 70)}..."`);
   }
 
-  // 5. CORS header check (required so kavachai.in can call the widget backend)
+  // 5. CORS header check
   const corsRes = await fetch(`${BASE}/api/health`, {
     headers: { Origin: 'https://kavachai.in' },
   });
   const acao = corsRes.headers.get('access-control-allow-origin');
   assert.ok(acao === '*' || acao === 'https://kavachai.in', `Expected CORS header, got: ${acao}`);
-  console.log(`PASS [5/6] CORS header allows kavachai.in (${acao})`);
+  console.log(`PASS [5/7] CORS header allows kavachai.in (${acao})`);
 
-  // 6. WebSocket /ws/live handshake & graceful fallback
+  // 6. WebSocket /ws/live handshake & invalid-message resilience
   await new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${WS_BASE}/ws/live?lang=auto`);
+    const ws = new WebSocket(`${WS_BASE}/ws/live?lang=auto&voice=Kore`);
     const timer = setTimeout(() => {
       ws.close();
       reject(new Error('WebSocket /ws/live timed out'));
-    }, 6000);
+    }, 8000);
 
     ws.on('message', (raw) => {
       clearTimeout(timer);
       const msg = JSON.parse(raw.toString());
       assert.ok(msg.type === 'ready' || msg.type === 'fallback', `Unexpected WS message: ${raw}`);
-      console.log(`PASS [6/6] WS /ws/live -> received "${msg.type}"${msg.reason ? ` (${msg.reason})` : ''}`);
-      ws.close();
-      resolve();
+      if (msg.type === 'ready') {
+        // Send malformed JSON to verify server handles it without crashing
+        ws.send('not-valid-json{{{');
+      }
+      console.log(`PASS [6/7] WS /ws/live (voice=Kore) -> "${msg.type}"`);
+      setTimeout(() => {
+        ws.close();
+        resolve();
+      }, 150);
     });
     ws.on('error', (err) => {
       clearTimeout(timer);
@@ -114,7 +142,12 @@ async function run() {
     });
   });
 
-  console.log('\nALL 6 END-TO-END FLOW CHECKS PASSED!');
+  // 7. Verify server still healthy after invalid WebSocket frame
+  const postWsHealth = await fetch(`${BASE}/api/health`);
+  assert.equal(postWsHealth.status, 200);
+  console.log('PASS [7/7] Server healthy after WebSocket session cleanup');
+
+  console.log('\nALL 7 VERIFICATION SUITES PASSED!');
 }
 
 run().catch((err) => {

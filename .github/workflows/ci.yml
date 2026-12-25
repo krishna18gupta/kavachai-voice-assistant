@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Syntax check
+        run: |
+          node -c src/server.js
+          node -c src/kavachKnowledge.js
+          node -c public/app.js
+          node -c public/widget.js
+
+      - name: Run automated integration tests
+        run: |
+          PORT=3099 node src/server.js &
+          SERVER_PID=$!
+          sleep 2
+          TEST_URL=http://localhost:3099 node test/verify.mjs
+          TEST_STATUS=$?
+          kill $SERVER_PID || true
+          exit $TEST_STATUS

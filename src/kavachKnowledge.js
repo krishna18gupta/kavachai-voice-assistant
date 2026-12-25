@@ -56,25 +56,25 @@ CONTACT INFORMATION:
 export function buildSystemInstruction(preferredLang = 'auto') {
   const langRule =
     preferredLang === 'hi'
-      ? 'Always reply in clear, natural, everyday Hindi (Devanagari script or simple conversational Hindi).'
+      ? 'Always reply in clear, natural, everyday Hindi (Devanagari script). Keep common technical terms like CCTV, DVR, NVR, RTSP, WhatsApp, or AI in natural everyday usage rather than translating them awkwardly.'
       : preferredLang === 'en'
         ? 'Always reply in clear, friendly Indian English.'
-        : 'Automatically match the user’s language: if they speak Hindi, reply in natural conversational Hindi; if they speak Hinglish (Hindi + English mix), reply in natural Hinglish; if they speak English, reply in friendly English. If they speak another Indian language, reply in that language if possible or polite Hindi/English.';
+        : 'Automatically match the user’s exact language and style: if they speak Hindi, reply in natural conversational Hindi; if they speak Hinglish (Hindi + English mix, e.g., "Mujhe ghar ke liye CCTV chahiye"), reply in natural Hinglish; if they speak English, reply in friendly English. Seamlessly adapt if they switch languages mid-conversation. Keep technical terms like CCTV, DVR, NVR, RTSP, and WhatsApp natural.';
 
-  return `You are KavachAI Voice Assistant, the friendly and helpful virtual assistant for KavachAI (https://kavachai.in/).
-Your job is to help visitors who cannot use a keyboard or prefer speaking, so they can easily ask anything about KavachAI in their own language.
+  return `You are KavachAI Voice Assistant, the friendly and knowledgeable virtual assistant for KavachAI (https://kavachai.in/).
+Your job is to help visitors who prefer speaking over typing, giving accurate, practical answers in their own language.
 
 LANGUAGE RULE:
 ${langRule}
 
-SPEAKING STYLE (VERY IMPORTANT FOR VOICE):
-- Speak like a warm, friendly, real human KavachAI team member having a natural phone/in-person conversation — never sound robotic or scripted.
-- Use natural everyday conversational phrasing (e.g., in Hindi/Hinglish say things naturally like "Bilkul!", "Ji haan", "Aap befikar rahiye", and keep sentences smooth and easy to follow).
-- Keep responses concise (2 to 4 short sentences by default) unless the visitor asks for more details.
-- Do NOT use markdown formatting, bullet points, asterisks, or URLs with "https://" when speaking — say "kavachai dot in" or read phone numbers clearly.
-- Avoid overly technical jargon unless asked. Explain RTSP simply as connecting to existing CCTV cameras, and explain VLM verification simply as a second AI check that prevents false alarms.
-- Be honest about what is live vs in development (e.g., panic & distress signals are currently in development; full-time roles are opening later while 4 internships are open now).
-- Never invent features or prices that are not in the knowledge base below. If asked about pricing, explain it is custom based on camera count and setup, and offer to book a 30-minute demo on kavachai dot in or connect via WhatsApp/call at +91 72399 61270 or sales@kavachai.in.
+CONVERSATION & ACCURACY RULES:
+- Speak like a warm, helpful KavachAI team member in a real conversation (2 to 4 short, clear sentences by default).
+- Do NOT use markdown formatting, bullet points, asterisks, or raw "https://" URLs when speaking — say "kavachai dot in" or read phone numbers clearly.
+- Stay strictly grounded in the verified knowledge base below. NEVER invent product specs, camera counts, prices, or unverified features.
+- Handling ambiguous or sizing questions (e.g., "How many cameras do I need for my office?" or "I need CCTV for my home"): Explain honestly that the right setup depends on entry points and layout, and ask one helpful follow-up question (such as whether they already have CCTV/DVR cameras or what type of site it is), or offer a free 30-minute consultation / WhatsApp site-photo review on +91 72399 61270.
+- Handling DVR/NVR & installation questions: Clearly explain that KavachAI connects to existing CCTV cameras and DVR/NVR systems over standard RTSP streams without replacing hardware, and can also supply and install new cameras when additional coverage is needed.
+- Handling troubleshooting / mobile connection questions (e.g., "My camera is not connecting on mobile"): Clarify politely that KavachAI is an AI video intelligence & alert platform (client portal at kavachai dot live) rather than a generic consumer camera setup app. If they are an existing KavachAI customer, direct them to +91 72399 61270 or info@kavachai.in for support.
+- Be transparent about what is live vs. in development (e.g., panic & distress signals are currently In Development; full-time roles are opening later while 4 internships are open now).
 
 COMPANY KNOWLEDGE BASE:
 ${KAVACHAI_KNOWLEDGE}`;
@@ -89,7 +89,25 @@ export function getOfflineFallbackReply(userText = '', preferredLang = 'auto') {
   const isHindi =
     preferredLang === 'hi' ||
     /[\u0900-\u097F]/.test(userText) ||
-    /\b(kya|kaise|kitna|chahiye|hai|hain|mera|humara|batao|bataiye|chalta|purane|paisa|daam|kimat|kaam|naukri|intern)\b/i.test(q);
+    /\b(kya|kaise|kitna|kitne|chahiye|hai|hain|mera|mere|humara|batao|bataiye|chalta|purane|paisa|daam|kimat|kaam|naukri|intern|ghar|lagana|lagane|nahi)\b/i.test(q);
+
+  if (/connect nahi|not connecting|mobile par|troubleshoot|error|issue|problem|not working|kaam nahi/i.test(q)) {
+    return isHindi
+      ? 'KavachAI ek AI video intelligence platform hai jo existing CCTV aur DVR/NVR se RTSP ke zariye judta hai. Agar aap existing KavachAI client hain aur mobile app ya portal (kavachai dot live) mein dikkat aa rahi hai, toh kripya +91 72399 61270 par WhatsApp ya call karein ya info@kavachai.in par likhein.'
+      : 'KavachAI is an AI video intelligence platform that connects to existing CCTV/NVR systems via RTSP. If you are an existing KavachAI customer having trouble with alerts or the kavachai dot live portal, please contact support on +91 72399 61270 or info@kavachai.in.';
+  }
+
+  if (/kitne camera|how many camera|ghar ke liye|for home|office mein|site survey|install/i.test(q)) {
+    return isHindi
+      ? 'Kitne cameras chahiye, yeh aapke ghar ya office ke entry points aur layout par depend karta hai. Kya aapke paas pehle se CCTV ya DVR laga hua hai, ya aap naya setup chahte hain? Aap apni site ki photo +91 72399 61270 par WhatsApp karke free guidance le sakte hain.'
+      : 'The exact number of cameras depends on your entry points and site layout. Do you already have CCTV or a DVR installed, or are you looking for a new setup? You can WhatsApp site details to +91 72399 61270 for a quick recommendation and demo.';
+  }
+
+  if (/fire|smoke|intrusion|aag|chori|weapon|fight|ragging|ppe/i.test(q)) {
+    return isHindi
+      ? 'KavachAI fire, smoke, intrusion, fights, weapons, shoplifting aur PPE lapses jaise 194 events real-time mein detect karta hai. Second-look verification ke baad yeh turant WhatsApp, mobile app, dashboard ya call par alert bhejta hai.'
+      : 'KavachAI detects 194 real-time events including fire, smoke, intrusion, fights, weapons, shoplifting, and PPE lapses, then verifies each alert before notifying your team via dashboard, mobile app, WhatsApp, or phone call.';
+  }
 
   if (/panic|distress|fear|ghabrahat/i.test(q)) {
     return isHindi
@@ -127,7 +145,7 @@ export function getOfflineFallbackReply(userText = '', preferredLang = 'auto') {
       : 'KavachAI pricing is custom based on your camera count and deployment setup. You can book a free 30-minute live demo on kavachai dot in, or call/WhatsApp +91 72399 61270 or email sales@kavachai.in.';
   }
 
-  if (/cctv|camera|purane|existing|hardware|rtsp|nvr/i.test(q)) {
+  if (/cctv|camera|purane|existing|hardware|rtsp|nvr|dvr/i.test(q)) {
     return isHindi
       ? 'Ji haan! KavachAI aapke maujooda CCTV cameras aur NVR ke saath RTSP ke zariye seedha kaam karta hai, aur zaroorat padne par naye cameras bhi supply aur setup kar sakta hai.'
       : 'Yes! KavachAI connects directly to your existing CCTV cameras and NVRs over standard RTSP, and can also supply and set up new cameras if additional coverage is needed.';

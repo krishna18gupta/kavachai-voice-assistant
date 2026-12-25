@@ -16,7 +16,15 @@ const PORT = Number(process.env.PORT || 3000);
 const LIVE_MODEL = process.env.LIVE_MODEL || 'gemini-3.8-live';
 const CHAT_MODEL = process.env.CHAT_MODEL || 'gemini-3-flash-preview';
 const VOICE_NAME = process.env.VOICE_NAME || 'Aoede';
+
 const ALLOWED_VOICES = new Set(['Aoede', 'Kore', 'Puck', 'Charon']);
+const ALLOWED_LANGS = new Set(['auto', 'hi', 'en']);
+const MAX_MESSAGE_CHARS = 2000;
+const MAX_HISTORY_TURNS = 8;
+const MAX_HISTORY_CHARS = 1500;
+const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT || 30);
+const WS_RATE_LIMIT = Number(process.env.WS_RATE_LIMIT || 12);
+const RATE_WINDOW_MS = 60_000;
 
 function getApiKey() {
   const key = (process.env.GEMINI_API_KEY || '').trim();
@@ -24,9 +32,84 @@ function getApiKey() {
   return key;
 }
 
+function normalizeLang(lang) {
+  return ALLOWED_LANGS.has(lang) ? lang : 'auto';
+}
+
+function getClientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+/**
+ * Structured logger — never logs API keys or full user prompts.
+ */
+function logEvent(level, scope, details = {}) {
+  const entry = {
+    ts: new Date().toISOString(),
+    level,
+    scope,
+    ...details,
+  };
+  const line = JSON.stringify(entry);
+  if (level === 'error') console.error(line);
+  else console.log(line);
+}
+
+/**
+ * Lightweight sliding-window in-memory rate limiter.
+ */
+function createRateLimiter(limit, windowMs) {
+  const hits = new Map();
+  const cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [ip, timestamps] of hits.entries()) {
+      const recent = timestamps.filter((t) => now - t < windowMs);
+      if (recent.length === 0) hits.delete(ip);
+      else hits.set(ip, recent);
+    }
+  }, windowMs);
+  cleanupTimer.unref();
+
+  return (ip) => {
+    const now = Date.now();
+    const recent = (hits.get(ip) || []).filter((t) => now - t < windowMs);
+    if (recent.length >= limit) {
+      hits.set(ip, recent);
+      return { allowed: false, remaining: 0 };
+    }
+    recent.push(now);
+    hits.set(ip, recent);
+    return { allowed: true, remaining: limit - recent.length };
+  };
+}
+
+const checkChatRate = createRateLimiter(CHAT_RATE_LIMIT, RATE_WINDOW_MS);
+const checkWsRate = createRateLimiter(WS_RATE_LIMIT, RATE_WINDOW_MS);
+let activeLiveSessions = 0;
+
 const app = express();
+app.disable('x-powered-by');
 app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'microphone=(self)');
+  next();
+});
+app.use(express.json({ limit: '32kb' }));
+
+// Handle malformed JSON bodies cleanly
+app.use((err, _req, res, next) => {
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON request body' });
+  }
+  return next(err);
+});
+
 app.use(express.static(publicDir));
 
 app.get('/api/health', (_req, res) => {
@@ -39,6 +122,8 @@ app.get('/api/health', (_req, res) => {
     chatModel: CHAT_MODEL,
     defaultVoice: VOICE_NAME,
     availableVoices: Array.from(ALLOWED_VOICES),
+    uptimeSeconds: Math.floor(process.uptime()),
+    activeLiveSessions,
   });
 });
 
@@ -46,66 +131,118 @@ app.get('/api/knowledge', (_req, res) => {
   res.json({ sections: KAVACHAI_FAQ_SECTIONS });
 });
 
-/**
- * Fallback chat endpoint used when browser is in Web Speech API mode
- * (or when Gemini Live WebSocket is unavailable).
- */
 app.post('/api/chat', async (req, res) => {
+  const ip = getClientIp(req);
+  const rate = checkChatRate(ip);
+  if (!rate.allowed) {
+    logEvent('warn', 'rate-limit', { endpoint: '/api/chat' });
+    res.setHeader('Retry-After', '60');
+    return res.status(429).json({
+      error: 'Too many requests. Please wait a moment and try again.',
+    });
+  }
+
   const { message, history = [], lang = 'auto' } = req.body || {};
   if (!message || typeof message !== 'string' || !message.trim()) {
     return res.status(400).json({ error: 'message is required' });
   }
-  if (message.length > 2000) {
-    return res.status(400).json({ error: 'message must be 2000 characters or fewer' });
+  const cleanMessage = message.trim();
+  if (cleanMessage.length > MAX_MESSAGE_CHARS) {
+    return res.status(400).json({ error: `message must be ${MAX_MESSAGE_CHARS} characters or fewer` });
   }
 
+  const normalizedLang = normalizeLang(lang);
+  const startedAt = Date.now();
   const apiKey = getApiKey();
+
   if (!apiKey) {
     return res.json({
-      reply: getOfflineFallbackReply(message, lang),
+      reply: getOfflineFallbackReply(cleanMessage, normalizedLang),
       source: 'offline-faq',
     });
   }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const recentHistory = Array.isArray(history) ? history.slice(-8) : [];
+    const recentHistory = Array.isArray(history) ? history.slice(-MAX_HISTORY_TURNS) : [];
     const contents = [
       ...recentHistory
-        .filter((turn) => turn && typeof turn.text === 'string' && (turn.role === 'user' || turn.role === 'model'))
+        .filter((turn) => turn && typeof turn.text === 'string' && turn.text.trim() && (turn.role === 'user' || turn.role === 'model'))
         .map((turn) => ({
           role: turn.role,
-          parts: [{ text: turn.text }],
+          parts: [{ text: turn.text.trim().slice(0, MAX_HISTORY_CHARS) }],
         })),
-      { role: 'user', parts: [{ text: message }] },
+      { role: 'user', parts: [{ text: cleanMessage }] },
     ];
 
     const response = await ai.models.generateContent({
       model: CHAT_MODEL,
       contents,
       config: {
-        systemInstruction: buildSystemInstruction(lang),
+        systemInstruction: buildSystemInstruction(normalizedLang),
         temperature: 0.4,
       },
     });
 
-    const replyText = (response.text || '').trim() || getOfflineFallbackReply(message, lang);
+    const replyText = (response.text || '').trim() || getOfflineFallbackReply(cleanMessage, normalizedLang);
+    logEvent('info', 'chat', {
+      status: 'ok',
+      source: 'gemini-chat',
+      lang: normalizedLang,
+      latencyMs: Date.now() - startedAt,
+    });
     return res.json({ reply: replyText, source: 'gemini-chat' });
   } catch (err) {
-    console.error('[chat] Gemini error:', err?.message || err);
+    logEvent('error', 'chat', {
+      status: 'fallback',
+      category: 'gemini-api-error',
+      latencyMs: Date.now() - startedAt,
+      message: (err?.message || 'Unknown error').slice(0, 180),
+    });
     return res.json({
-      reply: getOfflineFallbackReply(message, lang),
+      reply: getOfflineFallbackReply(cleanMessage, normalizedLang),
       source: 'offline-faq-fallback',
     });
   }
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws/live' });
+const wss = new WebSocketServer({
+  server,
+  path: '/ws/live',
+  maxPayload: 256 * 1024,
+});
+
+// Keepalive ping every 25s to prevent idle proxy drops and clean dead sockets
+const wsHeartbeat = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.isAlive === false) {
+      ws.terminate();
+      return;
+    }
+    ws.isAlive = false;
+    ws.ping();
+  });
+}, 25_000);
+wsHeartbeat.unref();
 
 wss.on('connection', async (clientWs, req) => {
+  const ip = getClientIp(req);
+  const rate = checkWsRate(ip);
+  if (!rate.allowed) {
+    logEvent('warn', 'rate-limit', { endpoint: '/ws/live' });
+    clientWs.send(JSON.stringify({ type: 'fallback', reason: 'Too many voice connections. Please wait a moment.' }));
+    clientWs.close(1008, 'Rate limit exceeded');
+    return;
+  }
+
+  clientWs.isAlive = true;
+  clientWs.on('pong', () => {
+    clientWs.isAlive = true;
+  });
+
   const url = new URL(req.url || '/ws/live', `http://${req.headers.host || 'localhost'}`);
-  const lang = url.searchParams.get('lang') || 'auto';
+  const lang = normalizeLang(url.searchParams.get('lang') || 'auto');
   const requestedVoice = url.searchParams.get('voice') || VOICE_NAME;
   const activeVoice = ALLOWED_VOICES.has(requestedVoice) ? requestedVoice : VOICE_NAME;
   const apiKey = getApiKey();
@@ -114,7 +251,7 @@ wss.on('connection', async (clientWs, req) => {
     clientWs.send(
       JSON.stringify({
         type: 'fallback',
-        reason: 'GEMINI_API_KEY is not configured on the server. Using Web Speech fallback.',
+        reason: 'HD Voice is currently unavailable. Switching to Standard Voice.',
       })
     );
     clientWs.close(1000, 'API key missing');
@@ -123,6 +260,8 @@ wss.on('connection', async (clientWs, req) => {
 
   let session = null;
   let closed = false;
+  activeLiveSessions += 1;
+  const sessionStart = Date.now();
 
   const sendToClient = (payload) => {
     if (!closed && clientWs.readyState === 1) {
@@ -149,6 +288,7 @@ wss.on('connection', async (clientWs, req) => {
       },
       callbacks: {
         onopen: () => {
+          logEvent('info', 'live', { event: 'session-open', lang, voice: activeVoice });
           sendToClient({ type: 'ready', model: LIVE_MODEL });
         },
         onmessage: (response) => {
@@ -168,17 +308,11 @@ wss.on('connection', async (clientWs, req) => {
           }
 
           if (content.inputTranscription?.text) {
-            sendToClient({
-              type: 'input_transcript',
-              text: content.inputTranscription.text,
-            });
+            sendToClient({ type: 'input_transcript', text: content.inputTranscription.text });
           }
 
           if (content.outputTranscription?.text) {
-            sendToClient({
-              type: 'output_transcript',
-              text: content.outputTranscription.text,
-            });
+            sendToClient({ type: 'output_transcript', text: content.outputTranscription.text });
           }
 
           if (content.interrupted) {
@@ -190,10 +324,14 @@ wss.on('connection', async (clientWs, req) => {
           }
         },
         onerror: (err) => {
-          console.error('[live] Gemini Live error:', err?.message || err);
+          logEvent('error', 'live', {
+            event: 'session-error',
+            category: 'gemini-live-error',
+            message: (err?.message || 'Unknown error').slice(0, 180),
+          });
           sendToClient({
             type: 'fallback',
-            reason: err?.message || 'Gemini Live connection error',
+            reason: 'HD Voice connection interrupted. Switching to Standard Voice.',
           });
         },
         onclose: () => {
@@ -204,10 +342,15 @@ wss.on('connection', async (clientWs, req) => {
       },
     });
   } catch (err) {
-    console.error('[live] Failed to connect to Gemini Live:', err?.message || err);
+    activeLiveSessions = Math.max(0, activeLiveSessions - 1);
+    logEvent('error', 'live', {
+      event: 'init-failed',
+      category: 'gemini-live-init-error',
+      message: (err?.message || 'Unknown error').slice(0, 180),
+    });
     sendToClient({
       type: 'fallback',
-      reason: err?.message || 'Could not start Gemini Live session',
+      reason: 'Could not start HD Voice session. Switching to Standard Voice.',
     });
     clientWs.close(1011, 'Live init failed');
     return;
@@ -217,22 +360,32 @@ wss.on('connection', async (clientWs, req) => {
     if (!session) return;
     try {
       const msg = JSON.parse(raw.toString());
-      if (msg.type === 'audio' && typeof msg.data === 'string') {
+      if (msg.type === 'audio' && typeof msg.data === 'string' && msg.data.length <= 200_000) {
         session.sendRealtimeInput({
           audio: { data: msg.data, mimeType: 'audio/pcm;rate=16000' },
         });
       } else if (msg.type === 'audio_end') {
         session.sendRealtimeInput({ audioStreamEnd: true });
-      } else if (msg.type === 'text' && typeof msg.text === 'string' && msg.text.trim()) {
-        session.sendRealtimeInput({ text: msg.text.trim() });
+      } else if (msg.type === 'text' && typeof msg.text === 'string') {
+        const cleanText = msg.text.trim();
+        if (cleanText && cleanText.length <= MAX_MESSAGE_CHARS) {
+          session.sendRealtimeInput({ text: cleanText });
+        }
       }
-    } catch (err) {
-      console.error('[live] Invalid client message:', err?.message || err);
+    } catch {
+      logEvent('warn', 'live', { event: 'invalid-client-payload' });
     }
   });
 
   clientWs.on('close', () => {
-    closed = true;
+    if (!closed) {
+      closed = true;
+      activeLiveSessions = Math.max(0, activeLiveSessions - 1);
+      logEvent('info', 'live', {
+        event: 'session-close',
+        durationMs: Date.now() - sessionStart,
+      });
+    }
     try {
       session?.close?.();
     } catch {
@@ -242,8 +395,9 @@ wss.on('connection', async (clientWs, req) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`KavachAI Voice Assistant server running at http://localhost:${PORT}`);
-  if (!getApiKey()) {
-    console.log('Note: GEMINI_API_KEY not set — Web Speech + offline FAQ fallback mode is active.');
-  }
+  logEvent('info', 'server', {
+    event: 'listening',
+    port: PORT,
+    liveApiReady: Boolean(getApiKey()),
+  });
 });

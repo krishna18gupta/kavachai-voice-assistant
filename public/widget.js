@@ -892,6 +892,13 @@
           lang: selectedLang,
         }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const msg = errData.error || 'कृपया कुछ सेकंड बाद दोबारा प्रयास करें।';
+        addMessage('assistant', msg);
+        setStatus(msg);
+        return;
+      }
       const data = await res.json();
       const reply = data.reply || 'माफ़ कीजिए, कृपया दोबारा पूछें।';
       addMessage('assistant', reply);
@@ -1013,5 +1020,11 @@
     if (!val.trim()) return;
     textInput.value = '';
     handleUserText(val);
+  });
+
+  window.addEventListener('beforeunload', () => {
+    stopListening();
+    clearAudioQueue();
+    disconnectLive();
   });
 })();

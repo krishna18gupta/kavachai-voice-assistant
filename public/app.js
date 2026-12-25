@@ -609,6 +609,13 @@
           lang: settings.lang,
         }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const errMsg = errData.error || 'Unable to reach the server right now. Please try again.';
+        showVoiceError(errMsg);
+        voiceStatusEl.textContent = 'Please try again';
+        return;
+      }
       const data = await res.json();
       const reply = data.reply || 'माफ़ कीजिए, कृपया दोबारा पूछें।';
       appendTranscriptBubble('assistant', reply);
@@ -910,6 +917,12 @@
     } catch {
       copyEmbedStatus.textContent = 'Select and copy manually';
     }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    stopListening();
+    clearAudioQueue();
+    disconnectLive();
   });
 
   // ---------------- Init ----------------
